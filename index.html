@@ -36362,7 +36362,8 @@ function openEq(){const t=take();if(!t){toast("Graba una canción primero.");ret
 const drawer=$("aside",{class:"lab-drawer",hidden:""},
  $("h3",{},"Masterizar"),$("p",{class:"lab-msg"},"Cinco versiones del mismo mix, niveladas y con el pico a −1 dB. Apriétalas para compararlas en el mismo punto."),
  $("div",{class:"row"},B("Crear 5 masters",()=>makeMasters(),"lab-fin")),mlist,
- $("h3",{},"Llevar a la consola"),$("div",{class:"row"},B("Llevar a DJ",()=>carry("dj")),B("Llevar a DJ 8D",()=>carry("8d"))),
+ $("h3",{},"Guardar en la biblioteca de canciones"),$("p",{class:"lab-msg"},"Queda en Canciones → Mis canciones, para abrirla en DJ o DJ 8D. WAV y MP3 además se descargan."),
+ $("div",{class:"row"},B("Guardar pistas",()=>saveTracks(),"lab-fin"),B("Guardar WAV",e=>saveMix("wav",null,e.currentTarget)),B("Guardar MP3",e=>saveMix("mp3",null,e.currentTarget))),
  $("h3",{},"Archivo"),$("div",{class:"row"},B("Descargar pistas (.orbitalset)",()=>MT.downloadTake()),B("Borrar canción",()=>delTake())));
 function build(){pane=$("section",{class:"ldx-w-pane orb-lab-pane","data-module-panel":"lab","aria-label":"LAB · estación de creación y grabación"},
  $("div",{class:"lab-bar"},$("div",{class:"lab-tabs"},tabG,tabE),recB,playB,stopB,clock,$("label",{class:"lab-tog"},metro,"Metrónomo"),$("label",{class:"lab-tog"},cuenta,"Cuenta 1 compás"),bankB,B("EQ máster",()=>eqPanel.hidden?openEq():closePanels(),"lab-eqb"),name,lib,newB,finB),
@@ -36595,15 +36596,31 @@ async function makeMasters(){if(!take())return;stopListen();stopMaster();busy=tr
   paintMasters();say("5 masters listos.")}catch(e){mlist.replaceChildren();say("No se pudo masterizar: "+e.message)}finally{busy=false;paint()}}
 function paintMasters(){mlist.replaceChildren(...masters.map((m,i)=>$("div",{class:"lab-master"+(mPlay&&mPlay.i===i?" on":"")},
  $("div",{},$("b",{},(i+1)+". "+m.P.n),$("small",{},m.P.d+" · ≈"+m.lufs.toFixed(1)+" LUFS · pico "+m.peak.toFixed(1)+" dB")),
- B(mPlay&&mPlay.i===i?"■":"▶",()=>mPlay&&mPlay.i===i?stopMaster():playMaster(i)),B("WAV",()=>dlWav(m)),B("MP3",e=>dlMp3(m,e.currentTarget)))))}
+ B(mPlay&&mPlay.i===i?"■":"▶",()=>mPlay&&mPlay.i===i?stopMaster():playMaster(i)),B("WAV",e=>saveMix("wav",m,e.currentTarget)),B("MP3",e=>saveMix("mp3",m,e.currentTarget)))))}
 function playMaster(i){const ac=deck().c;stopListen();let off=0;if(mPlay){off=(ac.currentTime-mPlay.at)+mPlay.off;stopMaster(true)}const m=masters[i];off=off%m.buf.duration;
  const s=ac.createBufferSource();s.buffer=m.buf;s.connect(ac.destination);const at=ac.currentTime+.03;s.start(at,off);mPlay={i,s,at,off};s.onended=()=>{if(mPlay&&mPlay.s===s){mPlay=null;paintMasters()}};paintMasters();say("▶ Master «"+m.P.n+"» desde "+fmt(off)+".")}
 function stopMaster(keep){if(!mPlay)return;try{mPlay.s.onended=null;mPlay.s.stop()}catch(_){}mPlay=null;if(!keep)paintMasters()}
-async function dlWav(m){const w=EXP.wav(m.buf,"pcm24"),blob=w.blob||w;await EXP.guardar(blob,safe(take().name)+"_master_"+m.P.id+".wav")}
-function dlMp3(m,b){if(b._busy)return;b._busy=true;const old=b.textContent;b.disabled=true;b.textContent="0%";const L=m.buf.getChannelData(0),R=m.buf.getChannelData(1),n=L.length,l=new Int16Array(n),r=new Int16Array(n);for(let i=0;i<n;i++){l[i]=Math.max(-1,Math.min(1,L[i]))*32767;r[i]=Math.max(-1,Math.min(1,R[i]))*32767}
- const src=new URL("lame.min.js",location.href).href,code="importScripts("+JSON.stringify(src)+");onmessage=e=>{const {l,r}=e.data;try{const enc=new lamejs.Mp3Encoder(2,48000,320),B=1152*24,out=[];let last=-1;for(let i=0;i<l.length;i+=B){const m=enc.encodeBuffer(l.subarray(i,i+B),r.subarray(i,i+B));if(m.length)out.push(new Uint8Array(m));const p=Math.floor(Math.min(1,(i+B)/l.length)*100);if(p!==last){last=p;postMessage({p})}}const f=enc.flush();if(f.length)out.push(new Uint8Array(f));postMessage({done:out})}catch(err){postMessage({err:String(err&&err.message||err)})}}";
- const w=new Worker(URL.createObjectURL(new Blob([code],{type:"text/javascript"}))),fin=s=>{b._busy=false;b.disabled=false;b.textContent=old;w.terminate();if(s)toast(s)};
- w.onmessage=async e=>{if(e.data.p!=null)b.textContent=e.data.p+"%";else if(e.data.done){await EXP.guardar(new Blob(e.data.done,{type:"audio/mpeg"}),safe(take().name)+"_master_"+m.P.id+".mp3");fin("MP3 320 kbps descargado ✓")}else if(e.data.err)fin("No se pudo hacer el MP3: "+e.data.err)};w.onerror=()=>fin("No se pudo cargar el codificador MP3");w.postMessage({l,r},[l.buffer,r.buffer])}
+/* ---------- guardar en la biblioteca de canciones (Canciones → Mis canciones) ---------- */
+function encodeMp3(buf,onp){return new Promise((ok,no)=>{const L=buf.getChannelData(0),Rr=buf.numberOfChannels>1?buf.getChannelData(1):L,n=L.length,l=new Int16Array(n),r=new Int16Array(n);for(let i=0;i<n;i++){l[i]=Math.max(-1,Math.min(1,L[i]))*32767;r[i]=Math.max(-1,Math.min(1,Rr[i]))*32767}
+ const src=new URL("lame.min.js",location.href).href,code="importScripts("+JSON.stringify(src)+");onmessage=e=>{const {l,r,sr}=e.data;try{const enc=new lamejs.Mp3Encoder(2,sr,320),B=1152*24,out=[];let last=-1;for(let i=0;i<l.length;i+=B){const m=enc.encodeBuffer(l.subarray(i,i+B),r.subarray(i,i+B));if(m.length)out.push(new Uint8Array(m));const p=Math.floor(Math.min(1,(i+B)/l.length)*100);if(p!==last){last=p;postMessage({p})}}const f=enc.flush();if(f.length)out.push(new Uint8Array(f));postMessage({done:out})}catch(err){postMessage({err:String(err&&err.message||err)})}}";
+ const w=new Worker(URL.createObjectURL(new Blob([code],{type:"text/javascript"})));w.onmessage=e=>{if(e.data.p!=null)onp&&onp(e.data.p);else if(e.data.done){w.terminate();ok(new Blob(e.data.done,{type:"audio/mpeg"}))}else if(e.data.err){w.terminate();no(Error(e.data.err))}};w.onerror=()=>{w.terminate();no(Error("No se pudo cargar el codificador MP3"))};w.postMessage({l,r,sr:buf.sampleRate},[l.buffer,r.buffer])})}
+function songItem(name,blob,buffer,extra={}){return {name,blob,buffer,fileName:safe(name)+".wav",printedMix:true,automationFinal:false,audioChannels:2,...extra,settings:{automationFinal:false,name,vol:.75,trim:0,hi:0,mid:0,low:0,filt:0,br:0,pinned:false,ctl:"dj",mov:{k:"fija",s:3,r:1.7,az0:0,el0:0}}}}
+async function dropSongTitle(title){try{const d=await new Promise((ok,no)=>{const r=indexedDB.open("orbital_dj_canciones",1);r.onupgradeneeded=()=>r.result.createObjectStore("songs",{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});const all=await new Promise(ok=>{const q=d.transaction("songs").objectStore("songs").getAll();q.onsuccess=()=>ok(q.result||[]);q.onerror=()=>ok([])});
+ for(const r of all.filter(r=>r.title===title))await new Promise(ok=>{const tx=d.transaction("songs","readwrite");tx.objectStore("songs").delete(r.id);tx.oncomplete=ok;tx.onerror=ok})}catch(_){}}
+async function toLibrary(items,title){const S=U().songs;if(!S?.installTake||!S?.saveProject)throw Error("La biblioteca de canciones no está disponible");await dropSongTitle(title);/* guardar de nuevo la misma canción la reemplaza, no la duplica */S.pause?.();S.installTake(items,title);await new Promise(r=>setTimeout(r,60));await S.saveProject();}
+async function saveTracks(){const t=take();if(!t)return;stopListen();stopMaster();busy=true;paint();
+ try{const use=t.tracks.filter(p=>trackOn(p,t));if(!use.length)throw Error("No hay pistas activas");const d=deck(),items=[];let k=0;
+  for(const p of use){say("Preparando «"+p.name+"» con su canal ("+(++k)+"/"+use.length+")…");await new Promise(r=>setTimeout(r,0));const b=await renderMix(t,{only:p});const w=EXP.wav(b,"f32"),blob=w.blob||w;items.push(songItem(p.name,blob,await d.c.decodeAudioData(await blob.arrayBuffer()),{role:p.role,rol:p.rol,color:p.color,takeId:t.id}))}
+  await toLibrary(items,t.name);say("«"+t.name+"» quedó guardada en Canciones → Mis canciones, con "+items.length+" pistas. Ábrela desde DJ o DJ 8D.");toast("Pistas guardadas en la biblioteca ✓")}
+ catch(e){say("No se pudo guardar: "+e.message)}finally{busy=false;paint()}}
+async function saveMix(fmtx,m,btn){const t=take();if(!t)return;stopListen();stopMaster();busy=true;paint();const old=btn&&btn.textContent;
+ try{let buf;if(m)buf=m.buf;else{say("Mezclando…");buf=await renderMix(t);const L=buf.getChannelData(0),Rr=buf.getChannelData(1);let pk=0;for(let i=0;i<L.length;i++){const v=Math.max(Math.abs(L[i]),Math.abs(Rr[i]));if(v>pk)pk=v}const ceil=Math.pow(10,-1/20);if(pk>ceil){const g=ceil/pk;for(let i=0;i<L.length;i++){L[i]*=g;Rr[i]*=g}}}
+  const tag=m?" · master "+m.P.n:" · mezcla",title=t.name+tag+" ("+fmtx.toUpperCase()+")";let blob;
+  if(fmtx==="mp3"){blob=await encodeMp3(buf,p=>{if(btn)btn.textContent=p+"%"})}else{const w=EXP.wav(buf,"pcm24");blob=w.blob||w}
+  await EXP.guardar(blob,safe(t.name)+(m?"_master_"+m.P.id:"_mezcla")+"."+fmtx);
+  await toLibrary([songItem("MEZCLA",blob,await deck().c.decodeAudioData(await blob.arrayBuffer()),{fileName:safe(title)+"."+fmtx})],title);
+  say("«"+title+"» quedó en Canciones → Mis canciones y se descargó el archivo.");toast(fmtx.toUpperCase()+" guardado en la biblioteca ✓")}
+ catch(e){say("No se pudo guardar: "+e.message)}finally{busy=false;if(btn)btn.textContent=old;paint()}}
 /* ---------- entrar y salir ---------- */
 async function enter(){if(on)return;btn.disabled=true;try{if(api.viewMode!=="dj"){const ok=await api.requestMode("classic");if(!ok)throw Error("no se pudo cambiar el motor")}on=true;root.classList.add("orb-lab");root.dataset.consoleView="lab";
   for(const b of root.querySelectorAll(".ldx-w-view-switch .ldx-w-view-button"))b.setAttribute("aria-pressed",String(b===btn));pane.hidden=false;try{const d=deck();metroWas=d.metro;d.metro=metro.checked}catch(_){}
@@ -36619,7 +36636,7 @@ function mount(){root=document.querySelector("#ldjx");api=globalThis.ORBITAL_DJ_
  setInterval(()=>{if(on){const r=!!MT.recording;if(r!==paint._r){paint._r=r;paint()}}},300);
  return true}
 let tries=0;const t=setInterval(()=>{if(mount()||++tries>300)clearInterval(t)},200);
-return {on:true,enter,leave,get open(){return on},get masters(){return masters},PRESETS,_lufs:lufsOf,_rec:rec,_listen:listen,_make:makeMasters,_pick:pick,_carry:carry,_stop:stopAll,_off:()=>rec._off,_render:(t,only)=>renderMix(t,{only}),_mode:m=>setMode(m),_E:E_,_op:op,_undo:undo,_pad:(eng,k=0)=>{const col=[...pads.querySelectorAll(".lab-col")].find(c=>c._f.eng===eng);col&&col._cells[k].click()}};
+return {on:true,enter,leave,get open(){return on},get masters(){return masters},PRESETS,_lufs:lufsOf,_rec:rec,_listen:listen,_make:makeMasters,_pick:pick,_carry:carry,_saveTracks:()=>saveTracks(),_saveMix:(f,i)=>saveMix(f,i==null?null:ORBITAL_LAB.masters[i]),_stop:stopAll,_off:()=>rec._off,_render:(t,only)=>renderMix(t,{only}),_mode:m=>setMode(m),_E:E_,_op:op,_undo:undo,_pad:(eng,k=0)=>{const col=[...pads.querySelectorAll(".lab-col")].find(c=>c._f.eng===eng);col&&col._cells[k].click()}};
 })();
 </script>
 
