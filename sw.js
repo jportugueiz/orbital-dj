@@ -1,8 +1,8 @@
 /* ORBITAL · service worker para uso sin conexión. Versión bbfda71294e7 (la pone build.py).
    - La página se pide primero a la red (así GitHub Pages actualiza normal); sin red, usa la copia guardada.
    - Canciones y sonidos ya escuchados se guardan para volver a sonar sin conexión. */
-const V="ee1a29799ce2",SHELL="orbital-dj-shell-"+V,MEDIA="orbital-dj-media-v1";
-const CORE=["./","index.html","benzai-strip.js","orbital-spatial-worklet.js","orbital-spatial.wasm"];
+const V="07057e5d9a50",SHELL="orbital-dj-shell-"+V,MEDIA="orbital-dj-media-v1";
+const CORE=["./","index.html","benzai-strip.js","orbital-spatial-worklet.js","orbital-spatial.wasm","lame.min.js"];
 const MEDIA_RE=/\/(audio-web|musica|sonidos[^/]*|fonts|inst|visuales|fondos_8d)\//;
 // 22 nov: imágenes y fuentes de la app (portadas, instrumentos, logo, ser, panoramas; ~14 MB) en su propia caché, para que la
 // interfaz se vea completa sin red. La página manda la lista una vez lista; cada imagen se sirve de la caché y se refresca
