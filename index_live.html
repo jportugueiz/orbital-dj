@@ -37729,7 +37729,7 @@ function project(){return{layout:S.layout,venue:S.venue,listener:S.listener||{x:
 function rebuild(){
   if(S.source!=="diseno"){S.venue=makeVenue();S.layout=O.makeTemplate(S.tpl,S.venue)}
   S.C=O.compileLayout(S.layout,S.venue);S.bgKey="";
-  if(B&&B.node){B.configure(project());idle()}
+  if(B&&B.node){B.configure(project());idle();natScene()}
   if(PS.on)try{PS.verb.buffer=psIR(B.ctx)}catch(_){}
   if(pane&&S.spot){const k=S.spot;S.listener=null;setSpot(k)}buildMeters();paintSys();push3D(true)}
 const spkType=s=>{const m=String(s.model||"");return /SUB2x18/i.test(m)?"sub2x18":/SUB/i.test(m)||s.type==="sub"?"sub18":/P15/i.test(m)?"point15":(S.venue&&S.venue.width>30?"point15":"point12")};
@@ -37747,7 +37747,7 @@ async function watch(){
     else st="Elija una canción de la biblioteca";}catch(_){}
   S.st=st;if(on)paintTransport();
   if(!B.songReady()||S.busy)return;const key=B.songKey();if(key===S.key)return;S.busy=true;
-  try{if(!B.node){B.tracks=B.mapTracks();await B.attach(workletCode(),project());B.setMode("ref");if(S.listen==="sala")try{psOn()}catch(e){toast("SALA: "+e.message)}if(S.out==="sim"&&S.listener)B.setListener(S.listener,true)}else B.syncTracks();
+  try{if(!B.node){B.tracks=B.mapTracks();await B.attach(workletCode(),project());B.setMode("ref");if(NAT.port)natStart();else if(S.listen==="sala")try{psOn()}catch(e){toast("SALA: "+e.message)}if(S.out==="sim"&&S.listener)B.setListener(S.listener,true)}else B.syncTracks();
     S.key=key;S.tracks=B.tracks.slice();S.trail={};S.attached=true;idle();paintTracks();S.wantPlay=false;}
   catch(e){S.err=String(e.message||e);toast("LIVE: "+S.err)}S.busy=false}
 /* posiciones de DJ 8D llegan a saltos (bloques del motor): se suavizan por cuadro para que el movimiento sea fluido (Jorge) */
@@ -37803,7 +37803,11 @@ function psIR(ctx){const v=S.venue,V=v.width*v.length*v.height,Sf=2*(v.width*v.l
 function psOn(){const b=B;if(!b||!b.node||PS.on)return;const ctx=b.ctx,M=b.g("typeof ORB!=='undefined'?ORB:null"),K=KUH();if(!K||!K.data()||!ctx._kuW)throw Error("KU100 C de DJ 8D no disponible");
   if(!PS.out){PS.out=ctx.createGain();PS.lim=ctx.createDynamicsCompressor();PS.lim.threshold.value=-3;PS.lim.knee.value=0;PS.lim.ratio.value=20;PS.lim.attack.value=.002;PS.lim.release.value=.15;PS.out.connect(PS.lim)}
   PS.vin=ctx.createGain();PS.vin.gain.value=.18;PS.verb=ctx.createConvolver();PS.verb.normalize=false;PS.verb.buffer=psIR(ctx);PS.vin.connect(PS.verb);PS.verb.connect(PS.out);
-  try{M.M.out.disconnect(ctx.destination)}catch(_){}PS.lim.connect(ctx.destination);b.routed="sala";PS.on=true;PS.gen++;psTap();clearInterval(PS.timer);PS.timer=setInterval(psTap,500)}
+  if(!PS.anS){PS.anS=ctx.createAnalyser();PS.anS.fftSize=2048;PS.lim.connect(PS.anS);PS.anD=ctx.createAnalyser();PS.anD.fftSize=2048;M.M.out.connect(PS.anD)}
+  try{M.M.out.disconnect(ctx.destination)}catch(_){}try{M.M.out.connect(PS.anD)}catch(_){}PS.lim.connect(ctx.destination);b.routed="sala";PS.on=true;PS.gen++;PS.mute=0;psTap();clearInterval(PS.timer);PS.timer=setInterval(()=>{psTap();psGuard()},500)}
+/* seguro: si DJ 8D suena y la sala queda muda 1,5 s, se vuelve solo a DJ 8D directo (Jorge: «no suena») */
+function psGuard(){if(!PS.on||!PS.anS)return;const rms=a=>{const x=new Float32Array(a.fftSize);a.getFloatTimeDomainData(x);let s2=0;for(const v of x)s2+=v*v;return 10*Math.log10(s2/x.length+1e-12)},d=rms(PS.anD),p=rms(PS.anS);PS.lastDb=[+d.toFixed(1),+p.toFixed(1)];
+  if(d>-55&&p<-75){if(++PS.mute>=3){S.psFail={djDb:d,salaDb:p,voces:Object.keys(PS.v).length,taps:Object.values(PS.v).reduce((q,v)=>q+(v.taps?v.taps.length:0),0),at:new Date().toISOString()};setListen("ref");S.listen="ref";paintAB();toast("La escucha en la sala quedó muda: volví a DJ 8D directo para que no se corte la música.")}}else PS.mute=0}
 function psTap(){if(!PS.on)return;const ctx=B.ctx,K=KUH(),d=B.K&&B.K.deck;if(!d)return;
   for(const tr of S.tracks){const r=d.R[tr.eng];if(!r||!r.ch)continue;let v=PS.v[tr.eng];if(!v){v=PS.v[tr.eng]=K.voiceW(ctx,PS.out,{gmax:4});if(!v)continue;v.taps=[]}
     if(r.ch._ps!==PS.gen+":"+tr.eng){try{r.ch.head.connect(v.input);r.ch.head.connect(PS.vin);v.taps.push(r.ch.head)}catch(_){}r.ch._ps=PS.gen+":"+tr.eng}}}
@@ -37853,7 +37857,7 @@ function draw2D(){const key=[W,H,DPR,S.venue.width,S.venue.length,S.layout.speak
   g.font=F(700,10.5);for(const p of P){const tr=S.trail[p.id];g.strokeStyle=p.color;g.lineWidth=2;g.globalAlpha=.35;g.beginPath();tr.forEach((pt,i)=>i?g.lineTo(X(pt[0]),Y(pt[1])):g.moveTo(X(pt[0]),Y(pt[1])));g.stroke();
     const l=lvl(p.level),r=5+3*l+2*Math.min(1,p.z/4);g.fillStyle=p.color;g.globalAlpha=.2+.3*l;g.beginPath();g.arc(X(p.x),Y(p.y),r+6,0,7);g.fill();g.globalAlpha=1;g.beginPath();g.arc(X(p.x),Y(p.y),r,0,7);g.fill();g.fillStyle="#eef7fa";g.fillText(p.name,X(p.x)+r+4,Y(p.y)+3)}}
 /* ---------- bucle visual (≤ 30 cuadros/s; DJ comparte el hilo principal) ---------- */
-function loop(t){if(!on)return;requestAnimationFrame(loop);if(t-S.fr.last<15)return;S.fr.last=t;S.fr.n++;if(S.fr.n%2===0)try{psUpdate()}catch(_){}
+function loop(t){if(!on)return;requestAnimationFrame(loop);if(t-S.fr.last<15)return;S.fr.last=t;S.fr.n++;if(S.fr.n%2===0)try{psUpdate()}catch(_){}try{natListener(false)}catch(_){}
   if(mode!=="sala")return;if(S.view==="3d"&&v3d)push3D(false);else if(g&&S.venue)draw2D();if(S.fr.n%2)return;const m=B&&B.tick&&B.tick.meters;
   if(m&&S.mEls)for(let i=0;i<S.mEls.length;i++){const e=S.mEls[i];if(!e)continue;const h=Math.max(0,Math.min(100,(20*Math.log10((m.peak[i]||0)+1e-9)+60)/60*100))|0;if(e._h!==h){e._h=h;e.style.height=h+"%"}}
   if(m&&S.tEls)for(const tr of S.tracks){const e=S.tEls[tr.eng];if(e){const w=Math.round(lvl(m.obj&&m.obj[tr.eng])*100);if(e._w!==w){e._w=w;e.style.width=w+"%"}}}
@@ -37947,8 +37951,44 @@ function setSpot(k){S.spot=k;for(const b of pane.querySelectorAll(".lv-spots [da
 /* girar la cabeza en la vista 3D = girar al oyente: el sonido de la sala gira con la mirada (KU100 C) */
 function onLook(yaw){if(!S.listener)return;S.listener.yaw=yaw;psUpdate();return;const t=performance.now();if(t-(S.lookT||0)<40)return;S.lookT=t;if(B&&B.setListener&&S.out==="sim")try{B.setListener(S.listener,false)}catch(_){}}
 /* escucha A/B: A = la sala (cada parlante virtual con KU100 C, retardo y distancia) · B = DJ 8D directo (su KU100 C tal cual) */
-function setListen(m){S.listen=m;if(S.out==="direct"){paintAB();return}if(!B||!B.node){paintAB();return}if(m==="sala"){B.setMode("ref");psOn()}else psOff();idle();paintAB();paintOut()}
-function paintAB(){const lb=q(".lv-listen");if(lb)lb.textContent=S.out==="direct"?"PARLANTES REALES":S.listen==="sala"?"EN LA SALA · KU100 C":"DJ 8D DIRECTO (SAFE)";const md=q(".lv-st-mode");md.textContent=S.out==="direct"?"LIVE":"SIM";md.classList.toggle("live",S.out==="direct")}
+
+/* ===== MOTOR NATIVO (ORBITAL DJ instalado en el PC): ?nativo=PUERTO =====
+   La app sigue siendo DJ 8D (mismas pistas, mismo cerebro, mismo puente). Lo que cambia es quién escucha: las N señales de
+   parlante del puente viajan por WebSocket local al motor nativo, que las convoluciona con la respuesta binaural de la sala
+   (KU100 C de DJ 8D: directo + paredes/piso/techo + cola) para la posición y el giro de la cabeza, y las manda a los audífonos.
+   La salida estéreo de DJ se silencia mientras el motor está conectado (si se cae, vuelve sola). */
+const NAT={port:0,ws:null,on:false,st:null,tap:null,n:0,mod:false,lastL:"",lt:0,drop:0,guard:0,err:""};
+(function(){const m=/[?&]nativo=(\d+)/.exec(location.search);if(m)NAT.port=+m[1]})();
+const natTapCode=()=>`class T extends AudioWorkletProcessor{constructor(o){super();this.n=o.processorOptions.n;this.F=1024;this.buf=new Float32Array(3+this.n*this.F);this.i=0;this.on=true;this.port.onmessage=e=>{if(e.data==="stop")this.on=false}}
+process(inp){if(!this.on)return false;const x=inp[0],n=this.n,F=this.F,len=x&&x[0]?x[0].length:128;let k=0;
+while(k<len){const m=Math.min(len-k,F-this.i);for(let c=0;c<n;c++){const s=x&&x[c],o=3+c*F+this.i;if(s)this.buf.set(s.subarray(k,k+m),o);else this.buf.fill(0,o,o+m)}this.i+=m;k+=m;
+if(this.i>=F){const h=new Uint32Array(this.buf.buffer,0,3);h[0]=4;h[1]=n;h[2]=F;this.port.postMessage(this.buf.buffer,[this.buf.buffer]);this.buf=new Float32Array(3+n*F);this.i=0}}return true}}
+registerProcessor("orb-nativo-tap",T)`;
+function natSend(buf){const w=NAT.ws;if(!w||w.readyState!==1)return false;if(w.bufferedAmount>4e6){NAT.drop++;return false}w.send(buf);return true}
+function natHrir(){const K=KUH(),d=K&&K.data();if(!d)throw Error("KU100 C de DJ 8D no disponible");const na=d.AZ.length,ne=d.EL.length,n=d.n,tot=6+na+ne+d.H.length+d.dl.length;
+  const f=new Float32Array(tot),u=new Uint32Array(f.buffer);u[0]=1;u[1]=na;u[2]=ne;u[3]=n;f[4]=d.sr;f[5]=B.ctx.sampleRate;let i=6;f.set(d.AZ,i);i+=na;f.set(d.EL,i);i+=ne;f.set(d.H,i);i+=d.H.length;f.set(d.dl,i);return f.buffer}
+function natSceneBuf(){const sp=S.layout.speakers,v=S.venue,ns=sp.length,f=new Float32Array(10+4*ns),u=new Uint32Array(f.buffer);u[0]=2;u[1]=ns;
+  f[2]=v.width;f[3]=v.length;f[4]=v.height;f[5]=salaAlpha();f[6]=S.C.ref[0];f[7]=S.C.ref[1];f[8]=v.earHeight||1.7;f[9]=-3;
+  sp.forEach((s,k)=>{f[10+4*k]=s.x;f[11+4*k]=s.y;f[12+4*k]=s.z;f[13+4*k]=/sub/i.test(spkType(s))?1:0});return f.buffer}
+function natListener(force){if(!NAT.on||!S.listener)return;const L=S.listener,key=[L.x,L.y,L.z||1.7,L.yaw||0].map(v=>(+v).toFixed(2)).join(",");const t=performance.now();
+  if(!force&&(key===NAT.lastL||t-NAT.lt<35))return;NAT.lastL=key;NAT.lt=t;const f=new Float32Array(5),u=new Uint32Array(f.buffer);u[0]=3;f[1]=L.x;f[2]=L.y;f[3]=L.z||1.7;f[4]=L.yaw||0;natSend(f.buffer)}
+async function natTap(){const b=B,ctx=b.ctx,n=S.layout.speakers.length;if(NAT.tap&&NAT.n===n)return;natUntap();
+  if(!NAT.mod){const url=URL.createObjectURL(new Blob([natTapCode()],{type:"application/javascript"}));await ctx.audioWorklet.addModule(url);NAT.mod=true}
+  const t=new AudioWorkletNode(ctx,"orb-nativo-tap",{numberOfInputs:1,numberOfOutputs:0,channelCount:n,channelCountMode:"explicit",channelInterpretation:"discrete",processorOptions:{n}});
+  t.port.onmessage=e=>{NAT.msgs=(NAT.msgs||0)+1;natSend(e.data)};t.onprocessorerror=e=>{NAT.err="tap: error del procesador";toast("MOTOR NATIVO: "+NAT.err)};b.node.connect(t);NAT.tap=t;NAT.n=n}
+function natUntap(){if(!NAT.tap)return;try{NAT.tap.port.postMessage("stop");B.node.disconnect(NAT.tap)}catch(_){}NAT.tap=null;NAT.n=0}
+function natMuteDJ(m){try{const M=B.g("typeof ORB!=='undefined'?ORB:null").M,dst=B.ctx.destination;if(m){try{M.out.disconnect(dst)}catch(_){}}else{try{M.out.connect(dst)}catch(_){}}}catch(_){}}
+function natScene(){if(!NAT.on||!S.layout||!S.venue||!S.C)return;natSend(natSceneBuf());natListener(true);natTap().catch(e=>{NAT.err=String(e.message||e);toast("MOTOR NATIVO: "+NAT.err)})}
+function natStart(){if(!NAT.port||NAT.ws||!B||!B.node)return;let ws;try{ws=new WebSocket("ws://127.0.0.1:"+NAT.port)}catch(e){NAT.err=e.message;return}
+  ws.binaryType="arraybuffer";NAT.ws=ws;NAT.err="";
+  ws.onopen=async()=>{try{if(PS.on)psOff();B.setMode("ref");natSend(natHrir());NAT.on=true;natSend(natSceneBuf());natListener(true);await natTap();natMuteDJ(true);
+      clearInterval(NAT.guard);NAT.guard=setInterval(()=>{if(NAT.on)natMuteDJ(true)},1000);toast("Motor nativo conectado: la cabeza virtual escucha los parlantes de la sala");paintAB()}
+    catch(e){NAT.err=e.message;toast("MOTOR NATIVO: "+e.message);try{ws.close()}catch(_){}}};
+  ws.onmessage=e=>{if(typeof e.data!=="string")return;try{const m=JSON.parse(e.data);if(m.t==="stats")NAT.st=m;else if(m.t==="error")toast("MOTOR NATIVO: "+m.msg)}catch(_){}};
+  ws.onclose=()=>{const was=NAT.on;NAT.on=false;NAT.ws=null;NAT.st=null;clearInterval(NAT.guard);natUntap();natMuteDJ(false);paintAB();if(was)toast("Motor nativo desconectado: suena DJ 8D directo");setTimeout(natStart,2000)};
+  ws.onerror=()=>{NAT.err="sin conexión con el motor (puerto "+NAT.port+")"}}
+function setListen(m){if(NAT.port){paintAB();return}S.listen=m;if(S.out==="direct"){paintAB();return}if(!B||!B.node){paintAB();return}if(m==="sala"){B.setMode("ref");psOn()}else psOff();idle();paintAB();paintOut()}
+function paintAB(){const lb=q(".lv-listen");if(lb)lb.textContent=S.out==="direct"?"PARLANTES REALES":NAT.port?(NAT.on?"CABEZA VIRTUAL · MOTOR NATIVO":"MOTOR NATIVO: CONECTANDO…"):S.listen==="sala"?"EN LA SALA · KU100 C":"DJ 8D DIRECTO (SAFE)";const md=q(".lv-st-mode");md.textContent=S.out==="direct"?"LIVE":"SIM";md.classList.toggle("live",S.out==="direct")}
 function cue(){try{const s=SG();if(!s.hasTracks)return;if(s.state==="playing")s.pause();s.seek(0)}catch(e){toast(e.message)}}
 function toggleSafe(){S.safe=!S.safe;const b=q(".lv-safe");b.classList.toggle("on",S.safe);b.setAttribute("aria-pressed",String(S.safe));
   try{if(B&&B.node)B.node.port.postMessage({t:"param",k:"masterDb",v:S.safe?-15:-3})}catch(_){}
@@ -37957,7 +37997,7 @@ function toggleSafe(){S.safe=!S.safe;const b=q(".lv-safe");b.classList.toggle("o
 function paintStatus(){if(!pane)return;let s=null;try{s=SG()}catch(_){}const t=B&&B.tick,ctx=B&&B.ctx,set=(k,v)=>{const e=q(".lv-st-"+k);if(e&&e.textContent!==v)e.textContent=v};
   set("proj",S.design?(S.design.spec.name||"Proyecto")+" · "+S.design.tier:"Demo · "+(S.tpl||"PRO"));set("venue",S.venue?S.venue.name:"—");
   set("clock",s&&s.hasTracks?fmt(s.current())+" / "+fmt(B?B.duration():0):new Date().toTimeString().slice(0,8));
-  set("lat",ctx?Math.round((ctx.baseLatency+(ctx.outputLatency||0))*1000)+" ms":"—");set("dsp",t&&t.load!=null?Math.round(t.load*100)+" %":"—");
+  set("lat",ctx?Math.round((ctx.baseLatency+(ctx.outputLatency||0))*1000)+" ms":"—");set("dsp",t&&t.load!=null?Math.round(t.load*100)+" %":"—");if(NAT.port){const n=NAT.st;set("dsp",n?"NATIVO "+Math.round(n.dsp)+" %":"NATIVO —");if(n)set("lat",Math.round(n.bufer_ms+21+(n.sr?512000/n.sr:11))+" ms · cortes "+n.cortes)}
   set("iah",!s?"—":s.scoring?"ESCUCHANDO":s.hasTracks?(s.tracks.some(x=>x.autoScore)?"PARTITURA OK":"MANUAL"):"EN ESPERA");set("bk",S.savedAt?"AUTO "+S.savedAt:"—");
   const m=t&&t.meters;if(m){const gr=-20*Math.log10(m.masterGR+1e-9);const e=q(".lv-limst");e.textContent=gr>.05?"LIM −"+nf(gr,1)+" dB":"LIM 0 dB";e.classList.toggle("warn",gr>3)}
   if(S.insp==="safe"){const k1=q(".lv-iahkv"),k2=q(".lv-safekv");if(k1)k1.innerHTML=`<dt>Motor</dt><dd>DJ 8D · KU100 C (mismo código)</dd><dt>Estado</dt><dd>${esc(q(".lv-st-iah").textContent)}</dd><dt>Pistas</dt><dd>${S.tracks.length}</dd><dt>Grupos</dt><dd>${new Set(S.tracks.map(x=>x.groupKey).filter(Boolean)).size||"—"}</dd>`;
@@ -38059,7 +38099,7 @@ function wav(L,R,sr){const n=L.length,b=new ArrayBuffer(44+n*4),v=new DataView(b
 async function diagSala(btn){const b=bridge();if(!b.node){toast("Primero abra una canción y dele ▶");return}btn.disabled=true;const info={ua:navigator.userAgent,sr:b.ctx.sampleRate,base:b.ctx.baseLatency,outLat:b.ctx.outputLatency,nspk:S.layout.speakers.length,motor:"perceptual Gerzon + KU100 C de DJ 8D (1 voz por pista) + reverb de sala"};
   try{btn.textContent="Grabando la SALA (6 s)…";const was=S.listen;if(!PS.on)setListen("sala");await new Promise(r=>setTimeout(r,800));b.simOut=PS.lim;
     const A=await b.record("sim",6);btn.textContent="Grabando DJ 8D (6 s)…";setListen("ref");await new Promise(r=>setTimeout(r,500));const Bq=await b.record("ref",6);setListen(was);
-    const stat=x=>{let s2=0,p=0,nan=0;for(const v of x){if(!isFinite(v)){nan++;continue}s2+=v*v;p=Math.max(p,Math.abs(v))}return{rms:+(10*Math.log10(s2/x.length+1e-12)).toFixed(1),peak:+p.toFixed(3),nan,segundos:+(x.length/b.ctx.sampleRate).toFixed(2),tiempo_real:+(x.length/b.ctx.sampleRate/6*100).toFixed(0)+" %"}};info.sala=stat(A.L);info.dj=stat(Bq.L);
+    const stat=x=>{let s2=0,p=0,nan=0;for(const v of x){if(!isFinite(v)){nan++;continue}s2+=v*v;p=Math.max(p,Math.abs(v))}return{rms:+(10*Math.log10(s2/x.length+1e-12)).toFixed(1),peak:+p.toFixed(3),nan,segundos:+(x.length/b.ctx.sampleRate).toFixed(2),tiempo_real:+(x.length/b.ctx.sampleRate/6*100).toFixed(0)+" %"}};info.sala=stat(A.L);info.dj=stat(Bq.L);info.ps={voces:Object.keys(PS.v).length,taps:Object.values(PS.v).reduce((q,v)=>q+(v.taps?v.taps.length:0),0),lastDb:PS.lastDb,fallo:S.psFail||null,kuW:!!b.ctx._kuW,tracks:S.tracks.length};
     dl("LIVE360_diag_sala.wav",wav(A.L,A.R,A.sr),"audio/wav");setTimeout(()=>dl("LIVE360_diag_dj8d.wav",wav(Bq.L,Bq.R,Bq.sr),"audio/wav"),800);setTimeout(()=>dl("LIVE360_diag_info.json",JSON.stringify(info,null,1),"application/json"),1600);
     btn.textContent="Listo: 3 archivos en Descargas ("+info.sala.tiempo_real+")"}catch(e){btn.textContent="Error: "+e.message}}
 /* ---------- entrar y salir (mismo patrón que LAB) ---------- */
@@ -38080,7 +38120,7 @@ function mount(){root=document.querySelector("#ldjx");api=globalThis.ORBITAL_DJ_
  setInterval(()=>{if(!on&&B)watch()},1500);
  return true}
 let tries=0;const t=setInterval(()=>{if(mount()||++tries>300)clearInterval(t)},200);
-return {on:true,get PS(){return PS},enter,leave,get open(){return on},get S(){return S},get B(){return B},get v3d(){return v3d},get v3dErr(){return v3dErr},setMode,setModule,setSpot,setListen,toggleSafe,setView,setCam,setOut,mountDesign,proposal,makeReports,showDoc,openSong,togglePlay,trackPos,get iframe(){return iframe}};
+return {on:true,get PS(){return PS},enter,leave,get open(){return on},get S(){return S},get B(){return B},get v3d(){return v3d},get v3dErr(){return v3dErr},setMode,setModule,setSpot,setListen,NAT,natStart,toggleSafe,setView,setCam,setOut,mountDesign,proposal,makeReports,showDoc,openSong,togglePlay,trackPos,get iframe(){return iframe}};
 })();
 </script>
 
