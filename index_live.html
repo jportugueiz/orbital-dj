@@ -37682,7 +37682,7 @@ const ORBITAL_LIVE=(()=>{
 if(typeof document==="undefined")return {on:false};
 const O=globalThis.OL360;
 let root,pane,btn,api,on=false,mode="sala",B=null,v3d=null,v3dErr=null,V3P=null,watchT=0,iframe=null,lastLib="";
-const S={listen:"ref",preSafe:null,module:"experience",insp:"obj",venueId:"club",dims:{width:20,length:12,height:6},venue:null,layout:null,C:null,tpl:"PRO",source:"plantilla",design:null,key:"",attached:false,busy:false,
+const S={listen:"sala",preSafe:null,module:"experience",insp:"obj",venueId:"club",dims:{width:20,length:12,height:6},venue:null,layout:null,C:null,tpl:"PRO",source:"plantilla",design:null,key:"",attached:false,busy:false,
   out:"ref",tracks:[],trail:{},view:"3d",cam:"orbita",loading:null,reports:null,fr:{last:0,n:0},log:[]};
 const $=(t,a={},...k)=>{const e=document.createElement(t);for(const [x,v] of Object.entries(a)){if(x.startsWith("on"))e[x]=v;else if(x==="class")e.className=v;else if(x==="style")e.style.cssText=v;else if(x==="html")e.innerHTML=v;else e.setAttribute(x,v)}for(const c of k.flat())if(c!=null)e.append(c);return e};
 const Bt=(s,fn,cls="")=>$("button",{type:"button",class:"ldx-btn "+cls,onclick:fn},s);
@@ -37729,7 +37729,8 @@ function project(){return{layout:S.layout,venue:S.venue,listener:S.listener||{x:
 function rebuild(){
   if(S.source!=="diseno"){S.venue=makeVenue();S.layout=O.makeTemplate(S.tpl,S.venue)}
   S.C=O.compileLayout(S.layout,S.venue);S.bgKey="";
-  if(B&&B.node){B.configure(project());try{salaRelayout()}catch(_){}idle()}
+  if(B&&B.node){B.configure(project());idle()}
+  if(PS.on)try{PS.verb.buffer=psIR(B.ctx)}catch(_){}
   if(pane&&S.spot){const k=S.spot;S.listener=null;setSpot(k)}buildMeters();paintSys();push3D(true)}
 const spkType=s=>{const m=String(s.model||"");return /SUB2x18/i.test(m)?"sub2x18":/SUB/i.test(m)||s.type==="sub"?"sub18":/P15/i.test(m)?"point15":(S.venue&&S.venue.width>30?"point15":"point12")};
 function aimOf(s){if(s.azimuthAim!=null)return(((-s.azimuthAim)%360)+360)%360;const dx=S.C.ref[0]-s.x,dy=S.C.ref[1]-s.y;return((Math.atan2(dx,dy)*180/Math.PI)+360)%360}
@@ -37746,7 +37747,7 @@ async function watch(){
     else st="Elija una canción de la biblioteca";}catch(_){}
   S.st=st;if(on)paintTransport();
   if(!B.songReady()||S.busy)return;const key=B.songKey();if(key===S.key)return;S.busy=true;
-  try{if(!B.node){B.tracks=B.mapTracks();await B.attach(workletCode(),project());B.setMode("ref");if(S.listen==="sala")try{salaOn()}catch(e){toast("SALA: "+e.message)}if(S.out==="sim"&&S.listener)B.setListener(S.listener,true)}else B.syncTracks();
+  try{if(!B.node){B.tracks=B.mapTracks();await B.attach(workletCode(),project());B.setMode("ref");if(S.listen==="sala")try{psOn()}catch(e){toast("SALA: "+e.message)}if(S.out==="sim"&&S.listener)B.setListener(S.listener,true)}else B.syncTracks();
     S.key=key;S.tracks=B.tracks.slice();S.trail={};S.attached=true;idle();paintTracks();S.wantPlay=false;}
   catch(e){S.err=String(e.message||e);toast("LIVE: "+S.err)}S.busy=false}
 /* posiciones de DJ 8D llegan a saltos (bloques del motor): se suavizan por cuadro para que el movimiento sea fluido (Jorge) */
@@ -37790,6 +37791,31 @@ function salaOn(){const b=B;if(!b||!b.node||SALA.on)return;const ctx=b.ctx,M=b.g
 function salaOff(){const b=B;if(!b||!SALA.on)return;const ctx=b.ctx,M=b.g("typeof ORB!=='undefined'?ORB:null");SALA.on=false;try{SALA.lim.disconnect()}catch(_){}
   if(SALA.bank){try{SALA.bank.conv.forEach(c=>{try{SALA.split.disconnect(c._dl)}catch(_){}c._dl.disconnect();c.disconnect()});SALA.bank.g.disconnect()}catch(_){}SALA.bank=null}try{M.M.out.connect(ctx.destination)}catch(_){}b.routed="ref"}
 function salaRelayout(){if(!SALA.on)return;salaOff();salaOn()}
+/* ===== SALA perceptual (30 nov, Jorge aprobó): liviano, igual de pesado que DJ 8D =====
+   Por cada pista: con las ganancias reales que el motor reparte a los parlantes del sistema montado, se calcula DESDE DÓNDE la percibe
+   tu cabeza en tu lugar de la pista (vector de energía de Gerzon: Σ g²·dirección a cada parlante, vista desde tu posición y hacia
+   donde miras) y a qué distancia; esa pista suena con el KU100 C de DJ 8D desde esa dirección. Una sola reverberación de la sala
+   (RT de Sabine del local) da el ambiente. Al girar la cabeza o cambiar de lugar, todo se recalcula en cada cuadro.
+   No simula la coloración de cada caja por separado (eso requiere el motor nativo). */
+const PS={on:false,v:{},gen:0,out:null,lim:null,verb:null,vin:null,timer:0,t:0};
+function psIR(ctx){const v=S.venue,V=v.width*v.length*v.height,Sf=2*(v.width*v.length+v.width*v.height+v.length*v.height),a=salaAlpha(),RT=Math.min(2.2,Math.max(.35,.161*V/(Sf*a))),sr=ctx.sampleRate,n=Math.floor(sr*Math.min(2.5,RT*1.15)),pre=Math.floor(.012*sr),b=ctx.createBuffer(2,n+pre,sr);
+  for(let c=0;c<2;c++){const d=b.getChannelData(c);let e=0;for(let i=0;i<n;i++){const x=(Math.random()*2-1)*Math.exp(-6.91*i/(RT*sr));d[i+pre]=x;e+=x*x}const k=1/Math.sqrt(e);for(let i=0;i<d.length;i++)d[i]*=k}PS.rt=RT;return b}
+function psOn(){const b=B;if(!b||!b.node||PS.on)return;const ctx=b.ctx,M=b.g("typeof ORB!=='undefined'?ORB:null"),K=KUH();if(!K||!K.data()||!ctx._kuW)throw Error("KU100 C de DJ 8D no disponible");
+  if(!PS.out){PS.out=ctx.createGain();PS.lim=ctx.createDynamicsCompressor();PS.lim.threshold.value=-3;PS.lim.knee.value=0;PS.lim.ratio.value=20;PS.lim.attack.value=.002;PS.lim.release.value=.15;PS.out.connect(PS.lim)}
+  PS.vin=ctx.createGain();PS.vin.gain.value=.18;PS.verb=ctx.createConvolver();PS.verb.normalize=false;PS.verb.buffer=psIR(ctx);PS.vin.connect(PS.verb);PS.verb.connect(PS.out);
+  try{M.M.out.disconnect(ctx.destination)}catch(_){}PS.lim.connect(ctx.destination);b.routed="sala";PS.on=true;PS.gen++;psTap();clearInterval(PS.timer);PS.timer=setInterval(psTap,500)}
+function psTap(){if(!PS.on)return;const ctx=B.ctx,K=KUH(),d=B.K&&B.K.deck;if(!d)return;
+  for(const tr of S.tracks){const r=d.R[tr.eng];if(!r||!r.ch)continue;let v=PS.v[tr.eng];if(!v){v=PS.v[tr.eng]=K.voiceW(ctx,PS.out,{gmax:4});if(!v)continue;v.taps=[]}
+    if(r.ch._ps!==PS.gen+":"+tr.eng){try{r.ch.head.connect(v.input);r.ch.head.connect(PS.vin);v.taps.push(r.ch.head)}catch(_){}r.ch._ps=PS.gen+":"+tr.eng}}}
+function psUpdate(){if(!PS.on||!B||!B.tick||!S.layout||!S.listener)return;const t=B.tick,sp=S.layout.speakers,L=S.listener,ctx=B.ctx,now=ctx.currentTime,yaw=L.yaw||0,lz=L.z||1.7,ref=S.C?Math.hypot(S.C.ref[0]-L.x,S.C.ref[1]-L.y):0;
+  for(const tr of S.tracks){const v=PS.v[tr.eng],g=t.gains&&t.gains[tr.eng];if(!v||!g)continue;let E=0,vx=0,vy=0,vz=0,dr=0;
+    for(let i=0;i<sp.length;i++){const s=sp[i];if(s.type==="sub")continue;const w=g[i]*g[i];if(!(w>1e-9))continue;const dx=s.x-L.x,dy=s.y-L.y,dz=(s.z!=null?s.z:2.5)-lz,dd=Math.max(.5,Math.hypot(dx,dy,dz));E+=w;vx+=w*dx/dd;vy+=w*dy/dd;vz+=w*dz/dd;dr+=w*dd}
+    if(E<=0)continue;const az=Math.atan2(vx,vy)*180/Math.PI-yaw,el=Math.atan2(vz,Math.hypot(vx,vy))*180/Math.PI,dist=dr/E;
+    /* la ley de distancia del KU100 de DJ 8D trabaja en su escala (≈1,5 m = «casa»): la distancia real se lleva a esa escala */
+    v.update(now,[((az+540)%360)-180,el,Math.max(1.15,Math.min(2.6,1.65*dist/Math.max(2,(S.C?S.C.meanDist:4)||4)))])}}
+function psOff(){const b=B;if(!b||!PS.on)return;const ctx=b.ctx,M=b.g("typeof ORB!=='undefined'?ORB:null");PS.on=false;clearInterval(PS.timer);
+  for(const k in PS.v){const v=PS.v[k];for(const h of v.taps||[]){try{h.disconnect(v.input)}catch(_){}try{h.disconnect(PS.vin)}catch(_){}}try{v.stop()}catch(_){}}PS.v={};
+  try{PS.vin.disconnect();PS.verb.disconnect()}catch(_){}try{PS.lim.disconnect()}catch(_){}try{M.M.out.connect(ctx.destination)}catch(_){}b.routed="ref"}
 /* ---------- vista 3D ---------- */
 async function init3D(){if(v3d||v3dErr)return;try{const V=await loadV3D();V.mount(q(".lv-cv3d"),{venuesBase:VBASE,crowd:false,onLook,haze:0,dof:false});try{V.setQuality(1);V.setLights({haze:0.2})}catch(_){}v3d=V;S.bgKey="";rebuildVenue3D();setView("3d");if(S.listener)try{v3d.setListener(S.listener)}catch(_){}}catch(e){v3dErr=String(e&&e.message||e);setView("plano")}}
 function rebuildVenue3D(){if(!v3d)return;try{const p=presetV3(S.venueId);v3d.setVenue(p?{id:S.venueId}:{width:S.venue.width,length:S.venue.length,height:S.venue.height,floor:S.venue.floor,booth:S.venue.booth,stage:S.venue.stage,name:S.venue.name});push3D(true);if(S.listener)v3d.setListener(S.listener);else v3d.setCamera("fp",true)}catch(e){v3dErr=String(e)}}
@@ -37827,7 +37853,7 @@ function draw2D(){const key=[W,H,DPR,S.venue.width,S.venue.length,S.layout.speak
   g.font=F(700,10.5);for(const p of P){const tr=S.trail[p.id];g.strokeStyle=p.color;g.lineWidth=2;g.globalAlpha=.35;g.beginPath();tr.forEach((pt,i)=>i?g.lineTo(X(pt[0]),Y(pt[1])):g.moveTo(X(pt[0]),Y(pt[1])));g.stroke();
     const l=lvl(p.level),r=5+3*l+2*Math.min(1,p.z/4);g.fillStyle=p.color;g.globalAlpha=.2+.3*l;g.beginPath();g.arc(X(p.x),Y(p.y),r+6,0,7);g.fill();g.globalAlpha=1;g.beginPath();g.arc(X(p.x),Y(p.y),r,0,7);g.fill();g.fillStyle="#eef7fa";g.fillText(p.name,X(p.x)+r+4,Y(p.y)+3)}}
 /* ---------- bucle visual (≤ 30 cuadros/s; DJ comparte el hilo principal) ---------- */
-function loop(t){if(!on)return;requestAnimationFrame(loop);if(t-S.fr.last<15)return;S.fr.last=t;S.fr.n++;
+function loop(t){if(!on)return;requestAnimationFrame(loop);if(t-S.fr.last<15)return;S.fr.last=t;S.fr.n++;if(S.fr.n%2===0)try{psUpdate()}catch(_){}
   if(mode!=="sala")return;if(S.view==="3d"&&v3d)push3D(false);else if(g&&S.venue)draw2D();if(S.fr.n%2)return;const m=B&&B.tick&&B.tick.meters;
   if(m&&S.mEls)for(let i=0;i<S.mEls.length;i++){const e=S.mEls[i];if(!e)continue;const h=Math.max(0,Math.min(100,(20*Math.log10((m.peak[i]||0)+1e-9)+60)/60*100))|0;if(e._h!==h){e._h=h;e.style.height=h+"%"}}
   if(m&&S.tEls)for(const tr of S.tracks){const e=S.tEls[tr.eng];if(e){const w=Math.round(lvl(m.obj&&m.obj[tr.eng])*100);if(e._w!==w){e._w=w;e.style.width=w+"%"}}}
@@ -37917,11 +37943,11 @@ function setCam(k,quiet){S.cam=k;for(const b of pane.querySelectorAll(".lv-cams 
 function spotXY(k){const v=S.venue,f=v.floor,b=v.booth,C=S.C;if(k==="dj")return[b.x+b.w/2,b.y+b.l/2-1.2,0];if(k==="izq")return[f.x+1,f.y+f.l/2,90];if(k==="der")return[f.x+f.w-1,f.y+f.l/2,-90];if(k==="fondo")return[f.x+f.w/2,f.y+.8,0];return[C.ref[0],C.ref[1],0]}
 function spotYaw(k,x,y){const C=S.C;if(k==="dj")return 180;const dx=C.ref[0]-x,dy=(S.venue.booth.y+S.venue.booth.l/2)-y;return k==="centro"?0:Math.atan2(dx,dy)*180/Math.PI}
 function setSpot(k){S.spot=k;for(const b of pane.querySelectorAll(".lv-spots [data-spot]"))b.setAttribute("aria-pressed",String(b.dataset.spot===k));if(!S.venue||!S.C)return;const [x,y]=spotXY(k),yaw=spotYaw(k,x,y);S.listener={x,y,z:S.venue.earHeight||1.7,yaw};
-  try{salaUpdate(true)}catch(_){}if(v3d&&v3d.setListener)try{v3d.setListener(S.listener)}catch(_){}if(!v3d)S.bgKey=""}
+  try{psUpdate()}catch(_){}if(v3d&&v3d.setListener)try{v3d.setListener(S.listener)}catch(_){}if(!v3d)S.bgKey=""}
 /* girar la cabeza en la vista 3D = girar al oyente: el sonido de la sala gira con la mirada (KU100 C) */
-function onLook(yaw){if(!S.listener)return;S.listener.yaw=yaw;salaUpdate();return;const t=performance.now();if(t-(S.lookT||0)<40)return;S.lookT=t;if(B&&B.setListener&&S.out==="sim")try{B.setListener(S.listener,false)}catch(_){}}
+function onLook(yaw){if(!S.listener)return;S.listener.yaw=yaw;psUpdate();return;const t=performance.now();if(t-(S.lookT||0)<40)return;S.lookT=t;if(B&&B.setListener&&S.out==="sim")try{B.setListener(S.listener,false)}catch(_){}}
 /* escucha A/B: A = la sala (cada parlante virtual con KU100 C, retardo y distancia) · B = DJ 8D directo (su KU100 C tal cual) */
-function setListen(m){S.listen=m;if(S.out==="direct"){paintAB();return}if(!B||!B.node){paintAB();return}if(m==="sala"){B.setMode("ref");salaOn()}else salaOff();idle();paintAB();paintOut()}
+function setListen(m){S.listen=m;if(S.out==="direct"){paintAB();return}if(!B||!B.node){paintAB();return}if(m==="sala"){B.setMode("ref");psOn()}else psOff();idle();paintAB();paintOut()}
 function paintAB(){const lb=q(".lv-listen");if(lb)lb.textContent=S.out==="direct"?"PARLANTES REALES":S.listen==="sala"?"EN LA SALA · KU100 C":"DJ 8D DIRECTO (SAFE)";const md=q(".lv-st-mode");md.textContent=S.out==="direct"?"LIVE":"SIM";md.classList.toggle("live",S.out==="direct")}
 function cue(){try{const s=SG();if(!s.hasTracks)return;if(s.state==="playing")s.pause();s.seek(0)}catch(e){toast(e.message)}}
 function toggleSafe(){S.safe=!S.safe;const b=q(".lv-safe");b.classList.toggle("on",S.safe);b.setAttribute("aria-pressed",String(S.safe));
@@ -37967,7 +37993,7 @@ async function fillOut(){const s=q(".lv-outsel");let devs=[];try{devs=(await nav
   s.innerHTML=`<option value="ref">Audífonos · DJ 8D + KU100 C (tal cual)</option><option value="direct">Parlantes · interfaz de audio actual (multicanal)</option>`+devs.map(d=>`<option value="dev:${esc(d.deviceId)}">Parlantes · ${esc(d.label||"interfaz "+d.deviceId.slice(0,6))}</option>`).join("");s.value=S.outSel||"ref"}
 async function setOut(v){S.outSel=v;const b=bridge();
   try{if(b.ctx&&typeof b.ctx.setSinkId==="function"){if(v.startsWith("dev:"))await b.ctx.setSinkId(v.slice(4));else if(S.sinkSet)await b.ctx.setSinkId("");S.sinkSet=v.startsWith("dev:")}}catch(e){toast("No se pudo usar esa salida: "+e.message)}
-  if(v!=="ref")salaOff();S.out=v==="ref"?"ref":"direct";if(b.node){b.setMode(S.out);if(S.out==="ref"&&S.listen==="sala")salaOn();if(S.out==="direct"&&b.routed!=="direct"){S.out="ref";S.outSel="ref";q(".lv-outsel").value="ref";b.setMode(S.out)}if(S.out==="sim"&&S.listener)b.setListener(S.listener,true);idle()}paintAB();paintOut()}
+  if(v!=="ref")psOff();S.out=v==="ref"?"ref":"direct";if(b.node){b.setMode(S.out);if(S.out==="ref"&&S.listen==="sala")psOn();if(S.out==="direct"&&b.routed!=="direct"){S.out="ref";S.outSel="ref";q(".lv-outsel").value="ref";b.setMode(S.out)}if(S.out==="sim"&&S.listener)b.setListener(S.listener,true);idle()}paintAB();paintOut()}
 function paintOut(){const b=B,n=S.layout?S.layout.speakers.length:0;q(".lv-outst").textContent=!b||!b.node?"Se conecta al abrir una canción.":b.routed==="direct"?n+" canales a parlantes (P1…P"+n+")"+(b.cue?" · audífonos (DJ 8D + KU100) en "+(n+1)+"/"+(n+2):""):(b.reason||(S.listen==="sala"?"Audífonos: tu cabeza en la sala, escuchando los parlantes con el KU100 C de DJ 8D (directo + rebotes de paredes).":"Audífonos: DJ 8D con su KU100 C, tal cual."));paintSys()}
 /* ---------- DISEÑO: app de acoustics con la piel de Orbital ---------- */
 function djStyle(){const out=[];for(const sh of Array.from(document.styleSheets)){let r;try{r=sh.cssRules}catch(_){continue}for(const x of Array.from(r||[]))if(x.type===5)out.push(x.cssText)}
@@ -38030,8 +38056,8 @@ function exp(k){const d=S.design;if(!d)return toast("Primero monte una propuesta
 /* ---------- DIAGNÓSTICO del ruido de la escucha «en la sala» (solo con ?diag=sala): graba 6 s de la sala y 6 s de DJ 8D en este computador ---------- */
 function wav(L,R,sr){const n=L.length,b=new ArrayBuffer(44+n*4),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};w(0,"RIFF");v.setUint32(4,36+n*4,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,sr,true);v.setUint32(28,sr*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*4,true);
   for(let i=0;i<n;i++){v.setInt16(44+i*4,Math.max(-1,Math.min(1,L[i]))*32767,true);v.setInt16(46+i*4,Math.max(-1,Math.min(1,R[i]))*32767,true)}return new Blob([b],{type:"audio/wav"})}
-async function diagSala(btn){const b=bridge();if(!b.node){toast("Primero abra una canción y dele ▶");return}btn.disabled=true;const info={ua:navigator.userAgent,sr:b.ctx.sampleRate,base:b.ctx.baseLatency,outLat:b.ctx.outputLatency,nspk:S.layout.speakers.length,motor:"BRIR nativo (ConvolverNode) con HRIR KU100 C"};
-  try{btn.textContent="Grabando la SALA (6 s)…";const was=S.listen;if(!SALA.on)setListen("sala");await new Promise(r=>setTimeout(r,800));b.simOut=SALA.lim;
+async function diagSala(btn){const b=bridge();if(!b.node){toast("Primero abra una canción y dele ▶");return}btn.disabled=true;const info={ua:navigator.userAgent,sr:b.ctx.sampleRate,base:b.ctx.baseLatency,outLat:b.ctx.outputLatency,nspk:S.layout.speakers.length,motor:"perceptual Gerzon + KU100 C de DJ 8D (1 voz por pista) + reverb de sala"};
+  try{btn.textContent="Grabando la SALA (6 s)…";const was=S.listen;if(!PS.on)setListen("sala");await new Promise(r=>setTimeout(r,800));b.simOut=PS.lim;
     const A=await b.record("sim",6);btn.textContent="Grabando DJ 8D (6 s)…";setListen("ref");await new Promise(r=>setTimeout(r,500));const Bq=await b.record("ref",6);setListen(was);
     const stat=x=>{let s2=0,p=0,nan=0;for(const v of x){if(!isFinite(v)){nan++;continue}s2+=v*v;p=Math.max(p,Math.abs(v))}return{rms:+(10*Math.log10(s2/x.length+1e-12)).toFixed(1),peak:+p.toFixed(3),nan,segundos:+(x.length/b.ctx.sampleRate).toFixed(2),tiempo_real:+(x.length/b.ctx.sampleRate/6*100).toFixed(0)+" %"}};info.sala=stat(A.L);info.dj=stat(Bq.L);
     dl("LIVE360_diag_sala.wav",wav(A.L,A.R,A.sr),"audio/wav");setTimeout(()=>dl("LIVE360_diag_dj8d.wav",wav(Bq.L,Bq.R,Bq.sr),"audio/wav"),800);setTimeout(()=>dl("LIVE360_diag_info.json",JSON.stringify(info,null,1),"application/json"),1600);
@@ -38054,7 +38080,7 @@ function mount(){root=document.querySelector("#ldjx");api=globalThis.ORBITAL_DJ_
  setInterval(()=>{if(!on&&B)watch()},1500);
  return true}
 let tries=0;const t=setInterval(()=>{if(mount()||++tries>300)clearInterval(t)},200);
-return {on:true,enter,leave,get open(){return on},get S(){return S},get B(){return B},get v3d(){return v3d},get v3dErr(){return v3dErr},setMode,setModule,setSpot,setListen,toggleSafe,setView,setCam,setOut,mountDesign,proposal,makeReports,showDoc,openSong,togglePlay,trackPos,get iframe(){return iframe}};
+return {on:true,get PS(){return PS},enter,leave,get open(){return on},get S(){return S},get B(){return B},get v3d(){return v3d},get v3dErr(){return v3dErr},setMode,setModule,setSpot,setListen,toggleSafe,setView,setCam,setOut,mountDesign,proposal,makeReports,showDoc,openSong,togglePlay,trackPos,get iframe(){return iframe}};
 })();
 </script>
 
