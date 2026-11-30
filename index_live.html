@@ -37731,7 +37731,7 @@ function aimOf(s){if(s.azimuthAim!=null)return(((-s.azimuthAim)%360)+360)%360;co
 /* ---------- puente al motor DJ 8D (misma página, mismo AudioContext) ---------- */
 function bridge(){if(B)return B;B=OL360DJ8D.create({});B.mode="ref";B.buildSim=()=>{};B.openLocal();B.R0=3.0;return B}
 const workletCode=()=>[asset("orbLive-src-core"),b64txt(asset("orbLive-src-sim")),b64txt(asset("orbLive-src-worklet"))].join("\n");
-function idle(){if(!B||!B.node)return;const i=!on&&S.out!=="direct";B.node.port.postMessage({t:"param",k:"idle",v:i});B.node.port.postMessage({t:"param",k:"tickN",v:on?16:64})}
+function idle(){if(!B||!B.node)return;const i=!on&&S.out!=="direct";B.node.port.postMessage({t:"param",k:"idle",v:i});B.node.port.postMessage({t:"param",k:"tickN",v:on?4:64})}
 async function watch(){
   if(!B)return;let st="";
   try{const s=SG();const n=s.library().length;if(n+"|"+(s.choice||"")!==lastLib&&on){lastLib=n+"|"+(s.choice||"");paintLib()}
@@ -37744,9 +37744,14 @@ async function watch(){
   try{if(!B.node){B.tracks=B.mapTracks();await B.attach(workletCode(),project());B.setMode(S.out);if(S.out==="sim"&&S.listener)B.setListener(S.listener,true)}else B.syncTracks();
     S.key=key;S.tracks=B.tracks.slice();S.trail={};S.attached=true;idle();paintTracks();if(S.wantPlay){S.wantPlay=false;try{SG().play()}catch(_){}}}
   catch(e){S.err=String(e.message||e);toast("LIVE: "+S.err)}S.busy=false}
-function trackPos(){const t=B&&B.tick,out=[];if(!t||!t.pos||!S.C)return out;
-  for(const tr of S.tracks){const p=t.pos[tr.eng];if(!p)continue;const X=O.toPhysical(S.C,p[0],p[1],p[2]);
-    out.push({id:tr.eng,name:tr.name,color:tr.color||"#5fe3d3",familia:tr.role,group:tr.groupKey,x:X[0],y:X[1],z:X[2],level:t.meters&&t.meters.obj?t.meters.obj[tr.eng]||0:0})}return out}
+/* posiciones de DJ 8D llegan a saltos (bloques del motor): se suavizan por cuadro para que el movimiento sea fluido (Jorge) */
+function trackPos(){const t=B&&B.tick,out=[];if(!t||!t.pos||!S.C)return out;const now=performance.now(),dt=Math.min(.1,Math.max(0,(now-(S.smT||now))/1000));S.smT=now;const a=1-Math.exp(-dt*9);S.sm=S.sm||{};
+  for(const tr of S.tracks){const p=t.pos[tr.eng];if(!p)continue;const X=O.toPhysical(S.C,p[0],p[1],p[2]);let m=S.sm[tr.eng];
+    /* se interpola en polar alrededor del centro de la pista (ángulo por el camino corto): el sonido gira, no cruza por el medio */
+    const cx=S.C.ref[0],cy=S.C.ref[1],az=Math.atan2(X[0]-cx,X[1]-cy),r=Math.hypot(X[0]-cx,X[1]-cy);
+    if(!m){m=S.sm[tr.eng]=[az,r,X[2]]}else{let d=az-m[0];d=Math.atan2(Math.sin(d),Math.cos(d));m[0]+=d*a;m[1]+=(r-m[1])*a;m[2]+=(X[2]-m[2])*a}
+    const px=cx+Math.sin(m[0])*m[1],py=cy+Math.cos(m[0])*m[1];
+    out.push({id:tr.eng,name:tr.name,color:tr.color||"#5fe3d3",familia:tr.role,group:tr.groupKey,x:px,y:py,z:m[2],level:t.meters&&t.meters.obj?t.meters.obj[tr.eng]||0:0})}return out}
 /* ---------- vista 3D ---------- */
 async function init3D(){if(v3d||v3dErr)return;try{const V=await loadV3D();V.mount(q(".lv-cv3d"),{venuesBase:VBASE,crowd:false,onLook,haze:0,dof:false});try{V.setQuality("auto");V.setLights({haze:0.2})}catch(_){}v3d=V;S.bgKey="";rebuildVenue3D();setView("3d");if(S.listener)try{v3d.setListener(S.listener)}catch(_){}}catch(e){v3dErr=String(e&&e.message||e);setView("plano")}}
 function rebuildVenue3D(){if(!v3d)return;try{const p=presetV3(S.venueId);v3d.setVenue(p?{id:S.venueId}:{width:S.venue.width,length:S.venue.length,height:S.venue.height,floor:S.venue.floor,booth:S.venue.booth,stage:S.venue.stage,name:S.venue.name});push3D(true);if(S.listener)v3d.setListener(S.listener);else v3d.setCamera("fp",true)}catch(e){v3dErr=String(e)}}
@@ -37779,17 +37784,17 @@ function draw2D(){const key=[W,H,DPR,S.venue.width,S.venue.length,S.layout.speak
   g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);g.drawImage(S.bg,0,0);g.setTransform(DPR,0,0,DPR,0,0);
   const {X,Y}=geo(),m=B&&B.tick&&B.tick.meters;
   if(m)S.layout.speakers.forEach((s,i)=>{const l=lvl(m.peak[i]);if(l<=0)return;g.fillStyle=spkCol(s);g.globalAlpha=.1+.4*l;g.beginPath();g.arc(X(s.x),Y(s.y),10+14*l,0,7);g.fill()});g.globalAlpha=1;
-  const P=trackPos(),byG={};for(const p of P){const tr=S.trail[p.id]||(S.trail[p.id]=[]);tr.push([p.x,p.y]);if(tr.length>16)tr.shift();if(p.group)(byG[p.group]=byG[p.group]||[]).push(p)}
+  const P=trackPos(),byG={};for(const p of P){const tr=S.trail[p.id]||(S.trail[p.id]=[]);tr.push([p.x,p.y]);if(tr.length>40)tr.shift();if(p.group)(byG[p.group]=byG[p.group]||[]).push(p)}
   for(const k in byG){const L=byG[k];if(L.length<2)continue;g.strokeStyle=L[0].color;g.globalAlpha=.6;g.lineWidth=1.6;g.beginPath();L.forEach((p,i)=>i?g.lineTo(X(p.x),Y(p.y)):g.moveTo(X(p.x),Y(p.y)));g.stroke();g.globalAlpha=1}
   g.font=F(700,10.5);for(const p of P){const tr=S.trail[p.id];g.strokeStyle=p.color;g.lineWidth=2;g.globalAlpha=.35;g.beginPath();tr.forEach((pt,i)=>i?g.lineTo(X(pt[0]),Y(pt[1])):g.moveTo(X(pt[0]),Y(pt[1])));g.stroke();
     const l=lvl(p.level),r=5+3*l+2*Math.min(1,p.z/4);g.fillStyle=p.color;g.globalAlpha=.2+.3*l;g.beginPath();g.arc(X(p.x),Y(p.y),r+6,0,7);g.fill();g.globalAlpha=1;g.beginPath();g.arc(X(p.x),Y(p.y),r,0,7);g.fill();g.fillStyle="#eef7fa";g.fillText(p.name,X(p.x)+r+4,Y(p.y)+3)}}
 /* ---------- bucle visual (≤ 30 cuadros/s; DJ comparte el hilo principal) ---------- */
-function loop(t){if(!on)return;requestAnimationFrame(loop);if(t-S.fr.last<33)return;S.fr.last=t;S.fr.n++;
-  if(mode!=="sala")return;const m=B&&B.tick&&B.tick.meters;
+function loop(t){if(!on)return;requestAnimationFrame(loop);if(t-S.fr.last<15)return;S.fr.last=t;S.fr.n++;
+  if(mode!=="sala")return;if(S.view==="3d"&&v3d)push3D(false);else if(g&&S.venue)draw2D();if(S.fr.n%2)return;const m=B&&B.tick&&B.tick.meters;
   if(m&&S.mEls)for(let i=0;i<S.mEls.length;i++){const e=S.mEls[i];if(!e)continue;const h=Math.max(0,Math.min(100,(20*Math.log10((m.peak[i]||0)+1e-9)+60)/60*100))|0;if(e._h!==h){e._h=h;e.style.height=h+"%"}}
   if(m&&S.tEls)for(const tr of S.tracks){const e=S.tEls[tr.eng];if(e){const w=Math.round(lvl(m.obj&&m.obj[tr.eng])*100);if(e._w!==w){e._w=w;e.style.width=w+"%"}}}
-  if(S.xEls&&S.fr.n%6===0)for(const p of trackPos()){const e=S.xEls[p.id];if(e){const v=nf(p.x,1)+" "+nf(p.y,1)+" "+nf(p.z,1);if(e.textContent!==v)e.textContent=v}}
-  if(S.view==="3d"&&v3d)push3D(false);else if(g&&S.venue)draw2D();if(S.fr.n%15===0)paintStatus()}
+  if(S.xEls&&S.fr.n%12===0)for(const p of trackPos()){const e=S.xEls[p.id];if(e){const v=nf(p.x,1)+" "+nf(p.y,1)+" "+nf(p.z,1);if(e.textContent!==v)e.textContent=v}}
+  if(S.fr.n%30===0)paintStatus()}
 /* ---------- interfaz · MISSION CONTROL (blueprint ORBITAL LIVE 360, nov 2026) ----------
    Barra superior de estado · izquierda módulos y biblioteca · centro viewport 3D/2D · derecha inspector · abajo transporte.
    Módulos: EXPERIENCE (pista virtual reproducible) · DESIGN (recinto) · CALCULATE (propuestas) · SIMULATE (multi-oyente)
