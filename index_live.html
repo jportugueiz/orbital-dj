@@ -37677,8 +37677,8 @@ const ORBITAL_LIVE=(()=>{
 if(typeof document==="undefined")return {on:false};
 const O=globalThis.OL360;
 let root,pane,btn,api,on=false,mode="sala",B=null,v3d=null,v3dErr=null,V3P=null,watchT=0,iframe=null,lastLib="";
-const S={listen:"sim",preSafe:null,module:"experience",insp:"obj",venueId:"club",dims:{width:20,length:12,height:6},venue:null,layout:null,C:null,tpl:"PRO",source:"plantilla",design:null,key:"",attached:false,busy:false,
-  out:"sim",tracks:[],trail:{},view:"3d",cam:"orbita",loading:null,reports:null,fr:{last:0,n:0},log:[]};
+const S={listen:"ref",preSafe:null,module:"experience",insp:"obj",venueId:"club",dims:{width:20,length:12,height:6},venue:null,layout:null,C:null,tpl:"PRO",source:"plantilla",design:null,key:"",attached:false,busy:false,
+  out:"ref",tracks:[],trail:{},view:"3d",cam:"orbita",loading:null,reports:null,fr:{last:0,n:0},log:[]};
 const $=(t,a={},...k)=>{const e=document.createElement(t);for(const [x,v] of Object.entries(a)){if(x.startsWith("on"))e[x]=v;else if(x==="class")e.className=v;else if(x==="style")e.style.cssText=v;else if(x==="html")e.innerHTML=v;else e.setAttribute(x,v)}for(const c of k.flat())if(c!=null)e.append(c);return e};
 const Bt=(s,fn,cls="")=>$("button",{type:"button",class:"ldx-btn "+cls,onclick:fn},s);
 const q=s=>pane.querySelector(s);
@@ -37843,7 +37843,7 @@ function build(){
     $("div",{class:"lv-card lv-mcard"},$("h4",{},"Medidores · por parlante",$("em",{class:"lv-limst"},"")),$("div",{class:"lv-meters"})));
   const bottom=$("div",{class:"lv-bottom"},
     Bt("▶",()=>togglePlay(),"lv-play"),Bt("CUE",()=>cue(),"lv-cue"),
-    $("div",{class:"lv-ab"},$("small",{},"AUDÍFONOS"),$("b",{},"EN LA SALA · KU100 C")),
+    $("div",{class:"lv-ab"},$("small",{},"AUDÍFONOS"),$("b",{},"DJ 8D · KU100 C")),
     $("div",{class:"lv-tl"},$("div",{class:"lv-clock"},$("b",{class:"lv-time"},"0:00"),$("small",{class:"lv-dur"},"/ 0:00")),$("input",{type:"range",class:"lv-seek",min:"0",max:"1",step:"0.1",value:"0"}),$("div",{class:"lv-tlinfo"},$("b",{class:"lv-songn"},"—"),$("span",{class:"lv-status"},""))),
     Bt("SAFE MODE",()=>toggleSafe(),"lv-safe danger"));
   pane.append(top,$("div",{class:"lv-main"},rail,center,insp),bottom);
