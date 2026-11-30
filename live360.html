@@ -3084,7 +3084,7 @@ async function djInit() {
   if (!ok) { st.textContent = "no disponible"; body.innerHTML = `<div class="aviso">${esc(B.reason)}</div><div>Respaldo: ORBITAL → «Abrir archivos de ORBITAL…» (.orbitalset, zip o WAV).</div>`; return; }
   st.textContent = "conectado"; const lib = await B.library();
   body.innerHTML = `<div class="row"><select id="djSong" style="max-width:250px">${lib.map(x => `<option value="${esc(x.id)}" ${x.toma ? "disabled" : ""}>${esc(x.name)} · ${esc(x.origen)}</option>`).join("")}</select></div>
-   <div class="row"><button class="mini" id="djLoad">Abrir con el cerebro DJ 8D</button><select id="djMode"><option value="sim">Audífonos: sala simulada (KU100 de DJ 8D)</option><option value="ref">Audífonos: referencia DJ 8D (idéntico)</option><option value="direct">Salida directa a parlantes</option></select></div>
+   <div class="row"><button class="mini" id="djLoad">Abrir canción (DJ 8D + KU100)</button><select id="djMode" hidden><option value="ref" selected>DJ 8D + KU100</option></select></div>
    <div class="row"><label>Escala de distancia</label><input type="range" id="djR0" min="0.8" max="3" step="0.1" value="1.5"><span class="v" id="djR0v">1,5 m</span></div>
    <div id="djInfo" class="help">IAH, partitura, grupos, distancias y figuras los decide ORBITAL DJ 8D (su código publicado, sin cambios). LIVE 360 solo lleva ese espacio a los parlantes.</div>`;
   $("djMode").onchange = e => { B.setMode(e.target.value); if (B.mode !== e.target.value) { e.target.value = B.mode; I.toast(B.reason); } };
