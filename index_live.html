@@ -36794,6 +36794,10 @@ body:has(#ldjx.orb-live) .djp-share{display:none!important}
 .lv-cv3d{cursor:grab}.lv-cv3d:active{cursor:grabbing}
 .lv-stage .lv-cap{display:none}
 .lv-bottom{grid-template-columns:auto auto auto minmax(0,1fr) auto auto}.lv-diag{min-height:50px!important;border-color:#e6b33a!important;color:#ffd58a!important}
+/* canción lista: Play verde encendido, esperando que el DJ dispare (nunca arranca sola) */
+.lv-bottom .lv-play.ready{background:linear-gradient(#2fd27a,#137a43)!important;color:#f2fff7!important;border-color:#6dffa8!important;box-shadow:0 0 18px #2fd27a99,inset 0 1px 0 #ffffff40;animation:lvReady 1.2s ease-in-out infinite}
+@keyframes lvReady{50%{box-shadow:0 0 30px #2fd27acc,inset 0 1px 0 #ffffff40}}
+@media (prefers-reduced-motion:reduce){.lv-bottom .lv-play.ready{animation:none}}
 
 </style>
 <script id="orbLive-src-core">/* =====================================================================================================
@@ -37743,7 +37747,7 @@ async function watch(){
   S.st=st;if(on)paintTransport();
   if(!B.songReady()||S.busy)return;const key=B.songKey();if(key===S.key)return;S.busy=true;
   try{if(!B.node){B.tracks=B.mapTracks();await B.attach(workletCode(),project());B.setMode("ref");if(S.listen==="sala")try{salaOn()}catch(e){toast("SALA: "+e.message)}if(S.out==="sim"&&S.listener)B.setListener(S.listener,true)}else B.syncTracks();
-    S.key=key;S.tracks=B.tracks.slice();S.trail={};S.attached=true;idle();paintTracks();if(S.wantPlay){S.wantPlay=false;try{SG().play()}catch(_){}}}
+    S.key=key;S.tracks=B.tracks.slice();S.trail={};S.attached=true;idle();paintTracks();S.wantPlay=false;}
   catch(e){S.err=String(e.message||e);toast("LIVE: "+S.err)}S.busy=false}
 /* posiciones de DJ 8D llegan a saltos (bloques del motor): se suavizan por cuadro para que el movimiento sea fluido (Jorge) */
 function trackPos(){const t=B&&B.tick,out=[];if(!t||!t.pos||!S.C)return out;const now=performance.now(),dt=Math.min(.1,Math.max(0,(now-(S.smT||now))/1000));S.smT=now;const a=1-Math.exp(-dt*9);S.sm=S.sm||{};
@@ -37949,10 +37953,10 @@ function paintTracks(){const el=q(".lv-tracks");S.tEls={};S.xEls={};el.innerHTML
   for(const t of S.tracks){const vu=$("i"),xyz=$("code",{},"—");S.tEls[t.eng]=vu;S.xEls[t.eng]=xyz;el.append($("div",{class:"lv-tr"},$("span",{class:"dot",style:"background:"+t.color+";color:"+t.color}),$("span",{},t.name,$("small",{},(t.role||"—")+(t.groupKey?" · grupo "+(t.groupName||t.groupKey):""))),xyz,$("span",{class:"vu"},vu)))}}
 function paintTransport(){let s;try{s=SG()}catch(_){return}const d=B?B.duration():0,c=s.hasTracks?s.current():0;
   q(".lv-time").textContent=fmt(c);q(".lv-dur").textContent="/ "+fmt(d);const sk=q(".lv-seek");sk.max=String(d||1);if(document.activeElement!==sk)sk.value=String(c);
-  const p=q(".lv-play");p.textContent=s.state==="playing"?"❚❚":"▶";p.classList.toggle("on",s.state==="playing");p.disabled=!s.hasTracks||s.loading||s.scoring;q(".lv-cue").disabled=!s.hasTracks;
+  const p=q(".lv-play");p.textContent=s.state==="playing"?"❚❚":"▶";p.classList.toggle("on",s.state==="playing");p.classList.toggle("ready",s.state!=="playing"&&s.hasTracks&&!s.loading&&!s.scoring&&!!S.attached);p.disabled=!s.hasTracks||s.loading||s.scoring;q(".lv-cue").disabled=!s.hasTracks;
   q(".lv-status").textContent=S.st||"";let nm="—";try{const it=s.library().find(x=>x.id===s.choice);nm=it?it.name:(s.hasTracks?"Canción cargada":"Sin canción")}catch(_){}q(".lv-songn").textContent=nm;
   for(const b of pane.querySelectorAll(".lv-song"))b.classList.toggle("on",b.dataset.id===s.choice);q(".lv-sys .led").classList.toggle("on",!!S.attached);paintStatus()}
-async function openSong(id,name){try{const s=SG();if(s.loading)return;S.loading=name;S.wantPlay=true;await s.load(id,{reveal:false})}catch(e){toast("No se pudo abrir: "+e.message)}}
+async function openSong(id,name){try{const s=SG();if(s.loading)return;S.loading=name;S.wantPlay=false;await s.load(id,{reveal:false})}catch(e){toast("No se pudo abrir: "+e.message)}}
 function togglePlay(){try{const s=SG();if(!s.hasTracks)return;if(s.state==="playing")s.pause();else s.play()}catch(e){toast(e.message)}}
 /* ---------- salida física a parlantes ---------- */
 async function fillOut(){const s=q(".lv-outsel");let devs=[];try{devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="audiooutput"&&d.deviceId&&d.deviceId!=="default")}catch(_){}
@@ -37997,7 +38001,7 @@ async function mountDesign(){const p=proposal();if(!p)return;const L=p.AC.layout
   S.layout={schema:"ol360.layout",version:1,template:"CUSTOM",ref:{x:L.ref.x+ox,y:L.ref.y+oy,z:L.ref.z},speakers:sp};S.venue=venue;S.source="diseno";
   S.design={tier:p.tier,spec:p.spec,scene:p.AC.sceneToJSON(p.scene),bom:p.tierData&&p.tierData.bom,metricas:p.tierData&&p.tierData.metricas,offset:[ox,oy],venueId:S.venueId,n:sp.length,at:new Date().toISOString()};S.reports=null;
   rebuild();rebuildVenue3D();setMode("sala");toast("Montado: propuesta "+p.tier+" · "+sp.length+" parlantes en «"+venue.name+"»");
-  try{const s=SG();if(!s.hasTracks){const L2=s.library(),it=L2.find(x=>x.id==="demo:orbital")||L2[0];if(it)openSong(it.id,it.name)}else if(s.state!=="playing")s.play()}catch(_){}}
+  try{const s=SG();if(!s.hasTracks){const L2=s.library(),it=L2.find(x=>x.id==="demo:orbital")||L2[0];if(it)openSong(it.id,it.name)}}catch(_){}}
 /* ---------- INFORME ---------- */
 function paintInforme(){const d=S.design,el=q(".lv-ikv");q(".lv-gen").disabled=!d;
   el.innerHTML=d?`<dt>Nivel</dt><dd>${esc(d.tier)}</dd><dt>Local</dt><dd>${esc(S.venue.name)}</dd><dt>Medidas</dt><dd>${nf(S.venue.width)} × ${nf(S.venue.length)} × ${nf(S.venue.height)} m</dd><dt>Parlantes</dt><dd>${d.n}</dd><dt>Montado</dt><dd>${esc(d.at.slice(11,16))}</dd>`:`<dt>Sin propuesta</dt><dd>DISEÑO → «Montar y escuchar»</dd>`;
