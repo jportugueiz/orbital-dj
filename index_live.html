@@ -37766,25 +37766,29 @@ function trackPos(){const t=B&&B.tick,out=[];if(!t||!t.pos||!S.C)return out;cons
 const SALA={on:false,bank:null,out:null,split:null,n:0,t:0,timer:0,alpha:.3};
 const KUH=()=>{try{return (0,eval)("typeof HEALING_KU100!=='undefined'?HEALING_KU100:null")}catch(_){return null}};
 function salaAlpha(){try{const d=S.design&&S.design.spec;if(d&&d.surfaces){const a=d.surfaces.map(x=>x.alpha!=null?x.alpha:.1);return Math.min(.6,Math.max(.03,a.reduce((p,q)=>p+q,0)/a.length))}}catch(_){}return SALA.alpha}
-function brir(ctx,sp,L,K,rd){const sr=ctx.sampleRate,v=S.venue,W=v.width,Lr=v.length,H=v.height,R=Math.sqrt(1-salaAlpha()),ord=2,c=343,taps=K.data().n;
-  const img=(n,D,p)=>n*D+((n%2+2)%2===0?p:D-p),list=[];
+function brir(ctx,sp,L,K,rd){const sr=ctx.sampleRate,v=S.venue,W=v.width,Lr=v.length,H=v.height,R=Math.sqrt(1-salaAlpha()),ord=2,c=343,taps=K.data().n,maxMs=110;
+  const img=(n,D,p)=>n*D+((n%2+2)%2===0?p:D-p),list=[];let rDir=1;
   for(let nx=-ord;nx<=ord;nx++)for(let ny=-ord;ny<=ord;ny++)for(let nz=-ord;nz<=ord;nz++){const o=Math.abs(nx)+Math.abs(ny)+Math.abs(nz);if(o>ord)continue;
-    const x=img(nx,W,sp.x),y=img(ny,Lr,sp.y),z=img(nz,H,sp.z!=null?sp.z:2.5),vx=x-L.x,vy=y-L.y,vz=z-(L.z||1.7),r=Math.max(.3,Math.hypot(vx,vy,vz));
-    list.push({az:Math.atan2(vx,vy)*180/Math.PI-(L.yaw||0),el:Math.atan2(vz,Math.hypot(vx,vy))*180/Math.PI,r,g:Math.pow(R,o)*rd/r})}
-  const maxT=Math.max(...list.map(q=>q.r))/c*sr,len=Math.ceil(maxT+taps+80),buf=ctx.createBuffer(2,len,sr),ch=[buf.getChannelData(0),buf.getChannelData(1)];
-  for(const q of list){const h=K.hrir(q.az,q.el,q.r),t0=q.r/c*sr;for(let k=0;k<2;k++){const o=ch[k],hh=h.h[k],off=Math.round(t0+h.d[k]);for(let t=0;t<hh.length&&off+t<len;t++)o[off+t]+=hh[t]*q.g}}
-  return buf}
+    const x=img(nx,W,sp.x),y=img(ny,Lr,sp.y),z=img(nz,H,sp.z!=null?sp.z:2.5),vx=x-L.x,vy=y-L.y,vz=z-(L.z||1.7),r=Math.max(.3,Math.hypot(vx,vy,vz));if(o===0)rDir=r;
+    list.push({o,az:Math.atan2(vx,vy)*180/Math.PI-(L.yaw||0),el:Math.atan2(vz,Math.hypot(vx,vy))*180/Math.PI,r,g:Math.pow(R,o)/r})}
+  /* solo lo que llega dentro de 110 ms después del directo (IR corta = convolución liviana) */
+  const keep=list.filter(q=>q.r-rDir<=maxMs/1000*c),t0min=rDir/c*sr;
+  /* energía: el directo conserva la ley de distancia; las reflexiones suman según su absorción, normalizadas para no saturar */
+  const E=keep.reduce((p,q)=>p+q.g*q.g,0),gd=1/rDir,k=gd/Math.sqrt(E)*rd;
+  const len=Math.ceil((Math.max(...keep.map(q=>q.r))/c*sr-t0min)+taps+96),buf=ctx.createBuffer(2,len,sr),ch=[buf.getChannelData(0),buf.getChannelData(1)];
+  for(const q of keep){const h=K.hrir(q.az,q.el,q.r),t0=q.r/c*sr-t0min+32;for(let j=0;j<2;j++){const o=ch[j],hh=h.h[j],off=Math.round(t0+h.d[j]);for(let t=0;t<hh.length&&off+t<len;t++)o[off+t]+=hh[t]*q.g*k}}
+  return {buf,delay:t0min/sr}}
 function salaBank(){const b=B,ctx=b.ctx,K=KUH(),sp=S.layout.speakers,L=S.listener||{x:S.C.ref[0],y:S.C.ref[1],z:1.7,yaw:0};if(!K||!K.data())throw Error("KU100 C de DJ 8D no disponible");
   const rd=sp.reduce((p,s)=>p+Math.hypot(s.x-S.C.ref[0],s.y-S.C.ref[1]),0)/sp.length,g=ctx.createGain();g.gain.value=0;g.connect(SALA.out);
-  const conv=sp.map((s,i)=>{const cv=ctx.createConvolver();cv.normalize=false;cv.buffer=brir(ctx,s,L,K,rd);SALA.split.connect(cv,i);cv.connect(g);return cv});return{g,conv}}
+  const conv=sp.map((s,i)=>{const r=brir(ctx,s,L,K,rd),cv=ctx.createConvolver(),dl=ctx.createDelay(1);cv.normalize=false;cv.buffer=r.buf;dl.delayTime.value=r.delay;SALA.split.connect(dl,i);dl.connect(cv);cv.connect(g);cv._dl=dl;return cv});return{g,conv}}
 function salaUpdate(now){if(!SALA.on||!B||!B.node)return;const t=performance.now();if(!now&&t-SALA.t<160){clearTimeout(SALA.timer);SALA.timer=setTimeout(()=>salaUpdate(true),170);return}SALA.t=t;
   const ctx=B.ctx,old=SALA.bank,nb=salaBank(),T=ctx.currentTime;nb.g.gain.setValueAtTime(0,T);nb.g.gain.linearRampToValueAtTime(1,T+.06);
-  if(old){old.g.gain.setValueAtTime(old.g.gain.value,T);old.g.gain.linearRampToValueAtTime(0,T+.06);setTimeout(()=>{try{old.conv.forEach(c=>{try{SALA.split.disconnect(c)}catch(_){}c.disconnect()});old.g.disconnect()}catch(_){}},250)}SALA.bank=nb}
+  if(old){old.g.gain.setValueAtTime(old.g.gain.value,T);old.g.gain.linearRampToValueAtTime(0,T+.06);setTimeout(()=>{try{old.conv.forEach(c=>{try{SALA.split.disconnect(c._dl)}catch(_){}try{c._dl.disconnect()}catch(_){}c.disconnect()});old.g.disconnect()}catch(_){}},250)}SALA.bank=nb}
 function salaOn(){const b=B;if(!b||!b.node||SALA.on)return;const ctx=b.ctx,M=b.g("typeof ORB!=='undefined'?ORB:null");const n=S.layout.speakers.length;
-  if(!SALA.out){SALA.out=ctx.createGain();SALA.out.gain.value=1}if(!SALA.split||SALA.n!==n){try{SALA.split&&b.node.disconnect(SALA.split)}catch(_){}SALA.split=ctx.createChannelSplitter(n);SALA.n=n;b.node.connect(SALA.split)}
-  try{M.M.out.disconnect(ctx.destination)}catch(_){}SALA.out.connect(ctx.destination);b.routed="sala";SALA.on=true;SALA.bank=null;salaUpdate(true)}
-function salaOff(){const b=B;if(!b||!SALA.on)return;const ctx=b.ctx,M=b.g("typeof ORB!=='undefined'?ORB:null");SALA.on=false;try{SALA.out.disconnect()}catch(_){}
-  if(SALA.bank){try{SALA.bank.conv.forEach(c=>c.disconnect());SALA.bank.g.disconnect()}catch(_){}SALA.bank=null}try{M.M.out.connect(ctx.destination)}catch(_){}b.routed="ref"}
+  if(!SALA.out){SALA.out=ctx.createGain();SALA.out.gain.value=1.6;SALA.lim=ctx.createDynamicsCompressor();Object.assign(SALA.lim,{});SALA.lim.threshold.value=-6;SALA.lim.knee.value=0;SALA.lim.ratio.value=20;SALA.lim.attack.value=.002;SALA.lim.release.value=.15;SALA.out.connect(SALA.lim)}if(!SALA.split||SALA.n!==n){try{SALA.split&&b.node.disconnect(SALA.split)}catch(_){}SALA.split=ctx.createChannelSplitter(n);SALA.n=n;b.node.connect(SALA.split)}
+  try{M.M.out.disconnect(ctx.destination)}catch(_){}SALA.lim.connect(ctx.destination);b.routed="sala";SALA.on=true;SALA.bank=null;salaUpdate(true)}
+function salaOff(){const b=B;if(!b||!SALA.on)return;const ctx=b.ctx,M=b.g("typeof ORB!=='undefined'?ORB:null");SALA.on=false;try{SALA.lim.disconnect()}catch(_){}
+  if(SALA.bank){try{SALA.bank.conv.forEach(c=>{try{SALA.split.disconnect(c._dl)}catch(_){}c._dl.disconnect();c.disconnect()});SALA.bank.g.disconnect()}catch(_){}SALA.bank=null}try{M.M.out.connect(ctx.destination)}catch(_){}b.routed="ref"}
 function salaRelayout(){if(!SALA.on)return;salaOff();salaOn()}
 /* ---------- vista 3D ---------- */
 async function init3D(){if(v3d||v3dErr)return;try{const V=await loadV3D();V.mount(q(".lv-cv3d"),{venuesBase:VBASE,crowd:false,onLook,haze:0,dof:false});try{V.setQuality(1);V.setLights({haze:0.2})}catch(_){}v3d=V;S.bgKey="";rebuildVenue3D();setView("3d");if(S.listener)try{v3d.setListener(S.listener)}catch(_){}}catch(e){v3dErr=String(e&&e.message||e);setView("plano")}}
@@ -37934,7 +37938,7 @@ function paintStatus(){if(!pane)return;let s=null;try{s=SG()}catch(_){}const t=B
     if(k2)k2.innerHTML=`<dt>SAFE MODE</dt><dd>${S.safe?"ACTIVO":"inactivo"}</dd><dt>Limitador</dt><dd>${esc(q(".lv-limst").textContent||"—")}</dd><dt>Recortes finales</dt><dd>${m?m.hardClips:"—"}</dd><dt>Respaldos</dt><dd>${m?m.fallbacks:"—"}</dd>`}}
 function autosave(){try{localStorage.setItem("orbital_live360_proyecto",JSON.stringify({v:1,venueId:S.venueId,dims:S.dims,tpl:S.tpl,source:S.source,layout:S.source==="diseno"?S.layout:null,venue:S.source==="diseno"?S.venue:null,design:S.design?{tier:S.design.tier,spec:{name:S.design.spec.name},n:S.design.n,at:S.design.at}:null,at:Date.now()}));S.savedAt=new Date().toTimeString().slice(0,5)}catch(_){}}
 function restore(){try{const j=JSON.parse(localStorage.getItem("orbital_live360_proyecto")||"null");if(!j||j.v!==1)return;S.dims=j.dims||S.dims;S.tpl=j.tpl||S.tpl;S.venueId=j.venueId||S.venueId;
-  if(j.source==="diseno"&&j.layout&&j.venue){S.source="diseno";S.layout=j.layout;S.venue=j.venue;S.design=j.design?Object.assign({spec:{name:"Proyecto"}},j.design):null}}catch(_){}}
+  if(j.source==="diseno"&&j.layout&&j.venue&&j.layout.speakers.filter(x=>x.type!=="sub").length<=12){S.source="diseno";S.layout=j.layout;S.venue=j.venue;S.design=j.design?Object.assign({spec:{name:"Proyecto"}},j.design):null}}catch(_){}}
 function paintDims(){for(const i of pane.querySelectorAll(".lv-dims input"))i.value=S.venueId==="club"?S.dims[i.dataset.k]:nf(S.venue[i.dataset.k],1).replace(",",".")}
 function paintSys(){if(!pane||!S.layout)return;const sp=S.layout.speakers,n=sp.length,mains=sp.filter(s=>s.type==="main").length,subs=sp.filter(s=>s.type==="sub").length,hi=sp.filter(s=>s.type==="height").length;
   q(".lv-sysn").textContent=n+" PA · "+mains+" principales"+(hi?" · "+hi+" altura":"")+(subs?" · "+subs+" sub":"");
@@ -38027,7 +38031,7 @@ function exp(k){const d=S.design;if(!d)return toast("Primero monte una propuesta
 function wav(L,R,sr){const n=L.length,b=new ArrayBuffer(44+n*4),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};w(0,"RIFF");v.setUint32(4,36+n*4,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,sr,true);v.setUint32(28,sr*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*4,true);
   for(let i=0;i<n;i++){v.setInt16(44+i*4,Math.max(-1,Math.min(1,L[i]))*32767,true);v.setInt16(46+i*4,Math.max(-1,Math.min(1,R[i]))*32767,true)}return new Blob([b],{type:"audio/wav"})}
 async function diagSala(btn){const b=bridge();if(!b.node){toast("Primero abra una canción y dele ▶");return}btn.disabled=true;const info={ua:navigator.userAgent,sr:b.ctx.sampleRate,base:b.ctx.baseLatency,outLat:b.ctx.outputLatency,nspk:S.layout.speakers.length,motor:"BRIR nativo (ConvolverNode) con HRIR KU100 C"};
-  try{btn.textContent="Grabando la SALA (6 s)…";const was=S.listen;if(!SALA.on)setListen("sala");await new Promise(r=>setTimeout(r,800));b.simOut=SALA.out;
+  try{btn.textContent="Grabando la SALA (6 s)…";const was=S.listen;if(!SALA.on)setListen("sala");await new Promise(r=>setTimeout(r,800));b.simOut=SALA.lim;
     const A=await b.record("sim",6);btn.textContent="Grabando DJ 8D (6 s)…";setListen("ref");await new Promise(r=>setTimeout(r,500));const Bq=await b.record("ref",6);setListen(was);
     const stat=x=>{let s2=0,p=0,nan=0;for(const v of x){if(!isFinite(v)){nan++;continue}s2+=v*v;p=Math.max(p,Math.abs(v))}return{rms:+(10*Math.log10(s2/x.length+1e-12)).toFixed(1),peak:+p.toFixed(3),nan,segundos:+(x.length/b.ctx.sampleRate).toFixed(2),tiempo_real:+(x.length/b.ctx.sampleRate/6*100).toFixed(0)+" %"}};info.sala=stat(A.L);info.dj=stat(Bq.L);
     dl("LIVE360_diag_sala.wav",wav(A.L,A.R,A.sr),"audio/wav");setTimeout(()=>dl("LIVE360_diag_dj8d.wav",wav(Bq.L,Bq.R,Bq.sr),"audio/wav"),800);setTimeout(()=>dl("LIVE360_diag_info.json",JSON.stringify(info,null,1),"application/json"),1600);
