@@ -36793,6 +36793,7 @@ body:has(#ldjx.orb-live) .djp-share{display:none!important}
 .lv-ab{flex-direction:column;align-items:flex-start;padding:6px 12px;gap:2px}.lv-ab small{font:700 8.5px UI,sans-serif;letter-spacing:.22em;color:var(--lv-tx3)}.lv-ab b{font-size:12px;letter-spacing:.12em;color:var(--lv-ac)}
 .lv-cv3d{cursor:grab}.lv-cv3d:active{cursor:grabbing}
 .lv-stage .lv-cap{display:none}
+.lv-bottom{grid-template-columns:auto auto auto minmax(0,1fr) auto auto}.lv-diag{min-height:50px!important;border-color:#e6b33a!important;color:#ffd58a!important}
 
 </style>
 <script id="orbLive-src-core">/* =====================================================================================================
@@ -37729,7 +37730,7 @@ function rebuild(){
 const spkType=s=>{const m=String(s.model||"");return /SUB2x18/i.test(m)?"sub2x18":/SUB/i.test(m)||s.type==="sub"?"sub18":/P15/i.test(m)?"point15":(S.venue&&S.venue.width>30?"point15":"point12")};
 function aimOf(s){if(s.azimuthAim!=null)return(((-s.azimuthAim)%360)+360)%360;const dx=S.C.ref[0]-s.x,dy=S.C.ref[1]-s.y;return((Math.atan2(dx,dy)*180/Math.PI)+360)%360}
 /* ---------- puente al motor DJ 8D (misma página, mismo AudioContext) ---------- */
-function bridge(){if(B)return B;B=OL360DJ8D.create({});B.mode="ref";B.buildSim=()=>{};B.openLocal();B.R0=3.0;return B}
+function bridge(){if(B)return B;B=OL360DJ8D.create({});B.mode="ref";B._simOrig=B.buildSim;B.buildSim=()=>{};B.openLocal();B.R0=3.0;return B}
 const workletCode=()=>[asset("orbLive-src-core"),b64txt(asset("orbLive-src-sim")),b64txt(asset("orbLive-src-worklet"))].join("\n");
 function idle(){if(!B||!B.node)return;const i=!on&&S.out!=="direct";B.node.port.postMessage({t:"param",k:"idle",v:i});B.node.port.postMessage({t:"param",k:"tickN",v:on?4:64})}
 async function watch(){
@@ -37851,6 +37852,7 @@ function build(){
     $("div",{class:"lv-ab"},$("small",{},"AUDÍFONOS"),$("b",{},"DJ 8D · KU100 C")),
     $("div",{class:"lv-tl"},$("div",{class:"lv-clock"},$("b",{class:"lv-time"},"0:00"),$("small",{class:"lv-dur"},"/ 0:00")),$("input",{type:"range",class:"lv-seek",min:"0",max:"1",step:"0.1",value:"0"}),$("div",{class:"lv-tlinfo"},$("b",{class:"lv-songn"},"—"),$("span",{class:"lv-status"},""))),
     Bt("SAFE MODE",()=>toggleSafe(),"lv-safe danger"));
+  if(/[?&]diag=sala/.test(location.search)){const db=Bt("DIAGNÓSTICO SALA",()=>diagSala(db),"lv-diag");bottom.append(db)}
   pane.append(top,$("div",{class:"lv-main"},rail,center,insp),bottom);
   q(".lv-seek").oninput=e=>{try{SG().seek(+e.target.value)}catch(_){}};
   const vs=q(".lv-venue");vs.innerHTML=venueList().map(v=>`<option value="${esc(v.id)}">${esc(v.name)}</option>`).join("");vs.onchange=e=>{S.venueId=e.target.value;S.source="plantilla";rebuild();rebuildVenue3D();paintDims()};
@@ -37982,12 +37984,22 @@ function showDoc(k){S.docK=k;for(const b of pane.querySelectorAll(".lv-itabs .ld
   if(k==="tec"||k==="eje"){if(!S.reports){el.append($("div",{class:"lv-note",style:"padding:20px"},S.design?"«Generar informes» calcula el informe técnico y el ejecutivo de la propuesta montada (1–2 min).":"Primero: DISEÑO → «Montar y escuchar»."));return}
     const f=$("iframe",{title:k==="tec"?"Informe técnico":"Informe ejecutivo"});f.srcdoc=S.reports[k];el.append(f)}
   else{const t=bomTables();el.append($("div",{class:"lv-scroll",html:(k==="bom"?t.bom:t.patch)||'<div class="lv-note" style="padding:20px">Primero: DISEÑO → «Montar y escuchar».</div>'}))}}
-function dl(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+function dl(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(text instanceof Blob?text:new Blob([text],{type}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
 function exp(k){const d=S.design;if(!d)return toast("Primero monte una propuesta (DISEÑO → «Montar y escuchar»).");const base=(d.spec.name||"orbital_live").replace(/[^\wáéíóúñ-]+/gi,"_")+"_"+d.tier,t=bomTables();
   if(k==="tec"||k==="eje"){if(!S.reports)return toast("Primero «Generar informes».");dl(base+(k==="tec"?"_informe_tecnico.html":"_informe_ejecutivo.html"),S.reports[k],"text/html")}
   else if(k==="bom")dl(base+"_equipos.csv",t.bomCSV||"","text/csv");else if(k==="patch")dl(base+"_patch.csv",t.patchCSV||"","text/csv");
   else if(k==="layout")dl(base+"_layout_ol360.json",JSON.stringify(S.layout,null,1),"application/json");
   else if(k==="print"){const f=q(".lv-docbody iframe");if(f&&f.contentWindow)f.contentWindow.print();else toast("Abra el informe técnico o ejecutivo para imprimir.")}}
+/* ---------- DIAGNÓSTICO del ruido de la escucha «en la sala» (solo con ?diag=sala): graba 6 s de la sala y 6 s de DJ 8D en este computador ---------- */
+function wav(L,R,sr){const n=L.length,b=new ArrayBuffer(44+n*4),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};w(0,"RIFF");v.setUint32(4,36+n*4,true);w(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,sr,true);v.setUint32(28,sr*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*4,true);
+  for(let i=0;i<n;i++){v.setInt16(44+i*4,Math.max(-1,Math.min(1,L[i]))*32767,true);v.setInt16(46+i*4,Math.max(-1,Math.min(1,R[i]))*32767,true)}return new Blob([b],{type:"audio/wav"})}
+async function diagSala(btn){const b=bridge();if(!b.node){toast("Primero abra una canción y dele ▶");return}btn.disabled=true;const info={ua:navigator.userAgent,sr:b.ctx.sampleRate,base:b.ctx.baseLatency,outLat:b.ctx.outputLatency,kuW:!!b.ctx._kuW};
+  try{btn.textContent="Grabando la SALA (6 s)…";b.buildSim=b._simOrig;b.setMode("sim");if(S.listener)b.setListener(S.listener,true);await new Promise(r=>setTimeout(r,1200));
+    info.kuOK=b.kuOK;info.nspk=b.spk.length;info.delays=b.spk.map(x=>+x.dl.delayTime.value.toFixed(4));info.kuEstado=window.ORB_KU_ESTADO||null;info.simGain=b.simBus&&b.simBus.gain.value;
+    const A=await b.record("sim",6);btn.textContent="Grabando DJ 8D (6 s)…";b.setMode("ref");try{b.dropSim()}catch(_){}b.buildSim=()=>{};await new Promise(r=>setTimeout(r,500));const Bq=await b.record("ref",6);
+    const stat=x=>{let s=0,p=0,nan=0;for(const v of x){if(!isFinite(v)){nan++;continue}s+=v*v;p=Math.max(p,Math.abs(v))}return{rms:+(10*Math.log10(s/x.length+1e-12)).toFixed(1),peak:+p.toFixed(3),nan}};info.sala=stat(A.L);info.dj=stat(Bq.L);
+    dl("LIVE360_diag_sala.wav",wav(A.L,A.R,A.sr),"audio/wav");setTimeout(()=>dl("LIVE360_diag_dj8d.wav",wav(Bq.L,Bq.R,Bq.sr),"audio/wav"),800);setTimeout(()=>dl("LIVE360_diag_info.json",JSON.stringify(info,null,1),"application/json"),1600);
+    btn.textContent="Listo: 3 archivos en Descargas"}catch(e){btn.textContent="Error: "+e.message;b.setMode("ref");b.buildSim=()=>{}}}
 /* ---------- entrar y salir (mismo patrón que LAB) ---------- */
 async function enter(){if(on)return;btn.disabled=true;try{if(api.viewMode!=="8d"){const ok=await api.requestMode("8d");if(!ok)throw Error("no se pudo pasar a DJ 8D")}
   on=true;root.classList.add("orb-live");root.dataset.consoleView="live";for(const b of root.querySelectorAll(".ldx-w-view-switch .ldx-w-view-button"))b.setAttribute("aria-pressed",String(b===btn));pane.hidden=false;
