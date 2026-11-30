@@ -37729,7 +37729,7 @@ function rebuild(){
 const spkType=s=>{const m=String(s.model||"");return /SUB2x18/i.test(m)?"sub2x18":/SUB/i.test(m)||s.type==="sub"?"sub18":/P15/i.test(m)?"point15":(S.venue&&S.venue.width>30?"point15":"point12")};
 function aimOf(s){if(s.azimuthAim!=null)return(((-s.azimuthAim)%360)+360)%360;const dx=S.C.ref[0]-s.x,dy=S.C.ref[1]-s.y;return((Math.atan2(dx,dy)*180/Math.PI)+360)%360}
 /* ---------- puente al motor DJ 8D (misma página, mismo AudioContext) ---------- */
-function bridge(){if(B)return B;B=OL360DJ8D.create({});B.openLocal();B.R0=3.0;return B}
+function bridge(){if(B)return B;B=OL360DJ8D.create({});B.mode="ref";B.buildSim=()=>{};B.openLocal();B.R0=3.0;return B}
 const workletCode=()=>[asset("orbLive-src-core"),b64txt(asset("orbLive-src-sim")),b64txt(asset("orbLive-src-worklet"))].join("\n");
 function idle(){if(!B||!B.node)return;const i=!on&&S.out!=="direct";B.node.port.postMessage({t:"param",k:"idle",v:i});B.node.port.postMessage({t:"param",k:"tickN",v:on?16:64})}
 async function watch(){
@@ -37812,7 +37812,7 @@ function build(){
   const sala=$("div",{class:"lv-view lv-sala","data-view":"sala"},
     $("div",{class:"lv-stage"},$("canvas",{class:"lv-cv3d"}),$("canvas",{class:"lv-cv2d"}),
       $("div",{class:"lv-cams"},$("div",{class:"lv-spots"},$("small",{},"ESTÁS EN"),...SPOTS.map(([k,n])=>{const b=Bt(n,()=>setSpot(k));b.dataset.spot=k;return b})),Bt("PLANO 2D",()=>setView(S.view==="plano"?"3d":"plano"),"lv-v2d")),
-      $("div",{class:"lv-hint"},"Arrastra para girar la cabeza 360°: el sonido gira contigo"),
+      $("div",{class:"lv-hint"},"Arrastra para mirar 360°"),
       $("div",{class:"lv-tag"},$("b",{class:"lv-vname"},"—"),$("span",{class:"lv-vsub"},"")),$("div",{class:"lv-cap"},"")));
   const dis=$("div",{class:"lv-view lv-diseno","data-view":"diseno"},
     $("div",{class:"lv-dbar"},$("div",{class:"lv-note lv-dstat",style:"flex:1"},""),
@@ -37875,9 +37875,9 @@ function spotYaw(k,x,y){const C=S.C;if(k==="dj")return 180;const dx=C.ref[0]-x,d
 function setSpot(k){S.spot=k;for(const b of pane.querySelectorAll(".lv-spots [data-spot]"))b.setAttribute("aria-pressed",String(b.dataset.spot===k));if(!S.venue||!S.C)return;const [x,y]=spotXY(k),yaw=spotYaw(k,x,y);S.listener={x,y,z:S.venue.earHeight||1.7,yaw};
   if(B&&B.setListener)try{B.setListener(S.listener,false)}catch(_){}if(v3d&&v3d.setListener)try{v3d.setListener(S.listener)}catch(_){}if(!v3d)S.bgKey=""}
 /* girar la cabeza en la vista 3D = girar al oyente: el sonido de la sala gira con la mirada (KU100 C) */
-function onLook(yaw){if(!S.listener)return;S.listener.yaw=yaw;const t=performance.now();if(t-(S.lookT||0)<40)return;S.lookT=t;if(B&&B.setListener&&S.out==="sim")try{B.setListener(S.listener,false)}catch(_){}}
+function onLook(yaw){if(!S.listener)return;S.listener.yaw=yaw;return;const t=performance.now();if(t-(S.lookT||0)<40)return;S.lookT=t;if(B&&B.setListener&&S.out==="sim")try{B.setListener(S.listener,false)}catch(_){}}
 /* escucha A/B: A = la sala (cada parlante virtual con KU100 C, retardo y distancia) · B = DJ 8D directo (su KU100 C tal cual) */
-function setListen(m){S.listen=m;if(S.out==="direct"&&m!=="ref"){paintAB();return}S.out=m;if(B&&B.node){B.setMode(m);if(m==="sim"&&S.listener)B.setListener(S.listener,true);idle()}paintAB();paintOut()}
+function setListen(m){m="ref";S.listen=m;if(S.out==="direct"&&m!=="ref"){paintAB();return}S.out=m;if(B&&B.node){B.setMode(m);if(m==="sim"&&S.listener)B.setListener(S.listener,true);idle()}paintAB();paintOut()}
 function paintAB(){const md=q(".lv-st-mode");md.textContent=S.out==="direct"?"LIVE":"SIM";md.classList.toggle("live",S.out==="direct")}
 function cue(){try{const s=SG();if(!s.hasTracks)return;if(s.state==="playing")s.pause();s.seek(0)}catch(e){toast(e.message)}}
 function toggleSafe(){S.safe=!S.safe;const b=q(".lv-safe");b.classList.toggle("on",S.safe);b.setAttribute("aria-pressed",String(S.safe));
@@ -37920,11 +37920,11 @@ async function openSong(id,name){try{const s=SG();if(s.loading)return;S.loading=
 function togglePlay(){try{const s=SG();if(!s.hasTracks)return;if(s.state==="playing")s.pause();else s.play()}catch(e){toast(e.message)}}
 /* ---------- salida física a parlantes ---------- */
 async function fillOut(){const s=q(".lv-outsel");let devs=[];try{devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="audiooutput"&&d.deviceId&&d.deviceId!=="default")}catch(_){}
-  s.innerHTML=`<option value="ref">Audífonos · escucha A/B (sala KU100 C · DJ 8D)</option><option value="direct">Parlantes · interfaz de audio actual (multicanal)</option>`+devs.map(d=>`<option value="dev:${esc(d.deviceId)}">Parlantes · ${esc(d.label||"interfaz "+d.deviceId.slice(0,6))}</option>`).join("");s.value=S.outSel||"ref"}
+  s.innerHTML=`<option value="ref">Audífonos · DJ 8D + KU100 C (tal cual)</option><option value="direct">Parlantes · interfaz de audio actual (multicanal)</option>`+devs.map(d=>`<option value="dev:${esc(d.deviceId)}">Parlantes · ${esc(d.label||"interfaz "+d.deviceId.slice(0,6))}</option>`).join("");s.value=S.outSel||"ref"}
 async function setOut(v){S.outSel=v;const b=bridge();
   try{if(b.ctx&&typeof b.ctx.setSinkId==="function"){if(v.startsWith("dev:"))await b.ctx.setSinkId(v.slice(4));else if(S.sinkSet)await b.ctx.setSinkId("");S.sinkSet=v.startsWith("dev:")}}catch(e){toast("No se pudo usar esa salida: "+e.message)}
-  S.out=v==="ref"?(S.listen||"sim"):"direct";if(b.node){b.setMode(S.out);if(S.out==="direct"&&b.routed!=="direct"){S.out=S.listen||"sim";S.outSel="ref";q(".lv-outsel").value="ref";b.setMode(S.out)}if(S.out==="sim"&&S.listener)b.setListener(S.listener,true);idle()}paintAB();paintOut()}
-function paintOut(){const b=B,n=S.layout?S.layout.speakers.length:0;q(".lv-outst").textContent=!b||!b.node?"Se conecta al abrir una canción.":b.routed==="direct"?n+" canales a parlantes (P1…P"+n+")"+(b.cue?" · audífonos (DJ 8D + KU100) en "+(n+1)+"/"+(n+2):""):(b.reason||(S.out==="sim"?"A · la sala: cada parlante virtual con KU100 C, distancia y retardo, desde «Escuchar desde».":"B · DJ 8D directo con su KU100 C, tal cual."));paintSys()}
+  S.out=v==="ref"?"ref":"direct";if(b.node){b.setMode(S.out);if(S.out==="direct"&&b.routed!=="direct"){S.out="ref";S.outSel="ref";q(".lv-outsel").value="ref";b.setMode(S.out)}if(S.out==="sim"&&S.listener)b.setListener(S.listener,true);idle()}paintAB();paintOut()}
+function paintOut(){const b=B,n=S.layout?S.layout.speakers.length:0;q(".lv-outst").textContent=!b||!b.node?"Se conecta al abrir una canción.":b.routed==="direct"?n+" canales a parlantes (P1…P"+n+")"+(b.cue?" · audífonos (DJ 8D + KU100) en "+(n+1)+"/"+(n+2):""):(b.reason||"Audífonos: DJ 8D con su KU100 C, tal cual.");paintSys()}
 /* ---------- DISEÑO: app de acoustics con la piel de Orbital ---------- */
 function djStyle(){const out=[];for(const sh of Array.from(document.styleSheets)){let r;try{r=sh.cssRules}catch(_){continue}for(const x of Array.from(r||[]))if(x.type===5)out.push(x.cssText)}
   const cs=getComputedStyle(document.documentElement),v=[];for(let i=0;i<cs.length;i++){const k=cs[i];if(k.startsWith("--"))v.push(k+":"+cs.getPropertyValue(k))}return out.join("\n")+"\n:root{"+v.join(";")+"}"}
