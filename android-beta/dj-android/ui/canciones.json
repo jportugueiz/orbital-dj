@@ -1,0 +1,86 @@
+[
+  {
+    "id": "bateria-da-rua",
+    "title": "Bateria da Rua",
+    "manifest": "audio-web/bateria-da-rua/manifest.json",
+    "tracks": 11,
+    "duration": 274.36
+  },
+  {
+    "id": "first-night-free",
+    "title": "First Night Free",
+    "manifest": "audio-web/first-night-free/manifest.json",
+    "tracks": 12,
+    "duration": 274.76
+  },
+  {
+    "id": "layers-of-motion",
+    "title": "Layers of Motion",
+    "manifest": "audio-web/layers-of-motion/manifest.json",
+    "tracks": 8,
+    "duration": 274.8
+  },
+  {
+    "id": "llamada-de-la-tierra",
+    "title": "Llamada de la Tierra",
+    "manifest": "audio-web/llamada-de-la-tierra/manifest.json",
+    "tracks": 9,
+    "duration": 227.08002083333332
+  },
+  {
+    "id": "missed-call",
+    "title": "Missed Call",
+    "manifest": "audio-web/missed-call/manifest.json",
+    "tracks": 10,
+    "duration": 274.8
+  },
+  {
+    "id": "motivo-ascendente",
+    "title": "Motivo Ascendente",
+    "manifest": "audio-web/motivo-ascendente/manifest.json",
+    "tracks": 9,
+    "duration": 359.76
+  },
+  {
+    "id": "nocturnal-arpeggios",
+    "title": "Nocturnal Arpeggios",
+    "manifest": "audio-web/nocturnal-arpeggios/manifest.json",
+    "tracks": 10,
+    "duration": 274.32002083333333
+  },
+  {
+    "id": "nocturnal-bassline",
+    "title": "Nocturnal Bassline",
+    "manifest": "audio-web/nocturnal-bassline/manifest.json",
+    "tracks": 9,
+    "duration": 274.76002083333333
+  },
+  {
+    "id": "one-more-move",
+    "title": "One More Move",
+    "manifest": "audio-web/one-more-move/manifest.json",
+    "tracks": 7,
+    "duration": 274.68
+  },
+  {
+    "id": "orbital",
+    "title": "ORBITAL — Beyond Sound",
+    "manifest": "audio-web/orbital/manifest.json",
+    "tracks": 6,
+    "duration": 327.9100208333
+  },
+  {
+    "id": "warehouse-acid",
+    "title": "Warehouse Acid",
+    "manifest": "audio-web/warehouse-acid/manifest.json",
+    "tracks": 7,
+    "duration": 360.0
+  },
+  {
+    "id": "building",
+    "title": "ORBITAL DJ — THE BUILDING EXPERIENCE",
+    "manifest": "audio-web/building/manifest.json",
+    "tracks": 10,
+    "duration": 301.93547916666665
+  }
+]

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Orbital · Show Center</title>
+  <link rel="stylesheet" href="center.css">
+</head>
+<body>
+  <header>
+    <div class="head">
+      <div class="brand"><span class="mark" aria-hidden="true"></span> ORBITAL</div>
+      <nav aria-label="Pantallas de producción">
+        <a href="#center">Show Center</a><a href="#video">Video</a><a href="#cam">Cámara</a><a href="#luces">Luces</a>
+      </nav>
+      <span class="tag" id="connection">Buscando DJ</span>
+    </div>
+    <div class="deck">
+      <span id="transport-source">Transporte DJ</span>
+      <button id="prepare-demo" hidden>Preparar demo Orbital</button>
+      <button id="transport" hidden>Play DJ</button>
+      <b id="bpm"></b>
+      <span class="beats" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span class="clock" id="position">Sin reloj</span>
+    </div>
+  </header>
+  <main id="stage"></main>
+  <script>
+    const entry=document.createElement("script");
+    if(location.protocol==="file:")entry.src="center-local.js";
+    else{entry.type="module";entry.src="center.mjs"}
+    document.body.append(entry);
+  </script>
+<script>
+/* Live control catalogue for the currently displayed Orbital surface. */
+(()=>{const fold=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[¿?¡!]/g,'').replace(/\s+/g,' ').trim();
+function controls(scope=document){
+ const list=[];
+ for(const node of scope.querySelectorAll('a[href^="#"],button,select,input:not([type=hidden]),textarea,summary,[role=button]')){
+ if(!node.getClientRects().length||node.closest('[hidden],[inert],#ainstein-general,#ldx-super-genius')||getComputedStyle(node).visibility==='hidden')continue;
+ const name=(node.getAttribute('aria-label')||[...(node.labels||[])].map(l=>l.textContent).join(' ')||node.title||node.innerText||node.placeholder||'').trim().replace(/\s+/g,' ');
+ if(!name||name.length>155)continue;
+ const group=node.closest('fieldset,section,[role=tabpanel]')?.querySelector('legend,h1,h2,h3')?.textContent?.trim();
+ list.push({name,group:group||'Principal',node});
+ }
+ const repetidos=new Map();
+ for(const c of list){const k=fold(c.group+' / '+c.name);if(!repetidos.has(k))repetidos.set(k,[]);repetidos.get(k).push(c)}
+ for(const grupo of repetidos.values())if(grupo.length>1)grupo.forEach((c,i)=>{c.group+=' '+(i+1)})
+ return list
+}
+function find(list,name){const n=fold(name);return list.filter(x=>fold(x.name)===n||fold(x.group+' / '+x.name)===n)}
+function process(text,scope=document){let q=fold(text);const list=controls(scope);
+ if(/^(controles visibles|que controles hay|lista de controles|que puedo tocar)$/.test(q))return {text:[...new Set(list.map(x=>(x.group?x.group+' / ':'')+x.name+(x.node.disabled?' (inactivo)':'')))].join('\n')||'No hay controles visibles.'};
+ const m=/^(explica el control|pulsa el control|ajusta el control) (.+)$/.exec(q);if(!m)return;
+ if(m[1]==='ajusta el control'){let split=m[2].lastIndexOf(' a ');while(split>0&&!find(list,m[2].slice(0,split)).length)split=m[2].lastIndexOf(' a ',split-1);if(split<0)return {text:'Indica el valor.'};m[3]=m[2].slice(split+3);m[2]=m[2].slice(0,split)}
+ const matches=find(list,m[2]);if(matches.length!==1)return {text:matches.length?'Hay varios controles con ese nombre. Indica el grupo y el nombre tal como aparecen en Controles visibles.':'Ese control no está visible en esta pantalla.'};
+ const {node,name}=matches[0],type=node.tagName;
+ if(m[1].startsWith('explica'))return {text:name+' · '+(node.title||({SELECT:'Elige una opción',INPUT:node.type==='range'?'Ajusta el valor entre '+node.min+' y '+node.max:'Campo '+node.type,BUTTON:'Botón de la pantalla activa',SUMMARY:'Muestra u oculta las opciones'}[type]||'Control de Orbital'))+(type==='SELECT'?' · '+[...node.options].map(o=>o.text).join(', '):'')+(node.disabled?' · Inactivo':'')};
+ if(node.disabled)return {text:name+' está inactivo.'};
+ if(/ku ?100|reflector|calibraci|activar altura|desactivar altura|sala_preset/.test(fold(name)))return {text:'Este ajuste pertenece a la configuración protegida del motor.'};
+ return {text:'Confirmar · '+text,apply(){
+ if(!node.isConnected||node.disabled||!controls(scope).some(c=>c.node===node))throw Error('La pantalla cambió. Vuelve a elegir el control.');
+ if(m[1].startsWith('pulsa')){if(!node.matches('a[href^="#"],button,summary,[role=button],input[type=checkbox],input[type=radio]'))throw Error('Usa «ajusta el control».');node.click();return 'Pulsado: '+name}
+ if(type==='SELECT'){const opts=[...node.options].filter(o=>fold(o.text)===m[3]&&!o.disabled);if(opts.length!==1)throw Error('Elige una opción de la lista.');node.value=opts[0].value}
+ else if(node.type==='range'||node.type==='number'){const v=Number(m[3]?.replace(',','.'));if(!Number.isFinite(v)||(node.min!==''&&v<+node.min)||(node.max!==''&&v>+node.max))throw Error('Valor fuera del intervalo.');node.value=String(v)}
+ else if(type==='TEXTAREA'||(type==='INPUT'&&['text','search'].includes(node.type))){
+   const prefix='ajusta el control '+fold(m[2])+' a ';
+   let split=-1;for(const match of text.matchAll(/\s+a\s+/gi)){const before=text.slice(0,match.index);if(fold(before)+' a '===prefix){split=match.index+match[0].length;break}}
+   if(split<0)throw Error('Indica el texto para este campo.');
+   const value=text.slice(split);if(node.maxLength>=0&&value.length>node.maxLength)throw Error('El texto supera el máximo del campo.');
+   node.value=value;
+ }
+ else throw Error('Este mando requiere interacción directa.');
+ node.dispatchEvent(new Event('input',{bubbles:true}));node.dispatchEvent(new Event('change',{bubbles:true}));return name+' · '+node.value}};
+}
+globalThis.AInsteinControles={controls,process};
+if(document.querySelector('#ldjx'))return;
+const box=document.createElement('details');box.id='ainstein-general';box.style.cssText='position:fixed;bottom:12px;right:12px;z-index:99999;background:#13232b;color:white;border:1px solid #569594;border-radius:8px;padding:9px;max-width:min(400px,90vw);font:15px system-ui';
+box.innerHTML='<summary>AInstein</summary><button type="button">Controles visibles</button><form><input aria-label="Orden para AInstein" placeholder="Explica el control…"><button>Enviar</button></form><pre style="white-space:pre-wrap;max-height:36vh;overflow:auto"></pre><button type="button" hidden>Confirmar</button>';
+document.body.append(box);const [list,,ok]=box.querySelectorAll('button'),out=box.querySelector('pre'),input=box.querySelector('input');let pending;
+function ask(text){pending=undefined;ok.hidden=true;const r=process(text)||{text:'Prueba «Controles visibles», «Explica el control …», «Pulsa el control …» o «Ajusta el control … a …».'};out.textContent=r.text;pending=r.apply;ok.hidden=!pending}
+list.onclick=()=>ask('Controles visibles');box.querySelector('form').onsubmit=e=>{e.preventDefault();ask(input.value)};ok.onclick=()=>{const fn=pending;pending=undefined;ok.hidden=true;try{out.textContent=fn()}catch(e){out.textContent=e.message}};
+})();
+
+</script></body>
+</html>
