@@ -33,6 +33,7 @@ async function main(){
       const a=await ctx.decodeAudioData(Uint8Array.from(atob(b),c=>c.charCodeAt(0)).buffer);
       return [a.duration,a.getChannelData(0).some(v=>Math.abs(v)>.001)];
     },wav.toString('base64'));
+    console.log('Recorded seconds and signal',metrics,'size',wav.length,'native',await page.evaluate(()=>{const n=LAB_DJ._k.native,s=n.status;return {open:s?.deviceOpen,frames:s?.frames,peak:s?.peak,outputs:s?.outputs,fault:n.deviceFault,error:String(n.error),voices:s?.activeVoices}}));
     assert(metrics[0]>=1 && metrics[1],'Expected audible captured PCM');
     console.log('Verified desktop startup, imported WAV playback and capture',metrics);
   }finally{await browser?.close();await server.close()}
