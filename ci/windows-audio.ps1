@@ -5,15 +5,19 @@ curl.exe -fLsS --retry 3 'https://github.com/duncanthrax/scream/releases/downloa
 if ($LASTEXITCODE -ne 0 -or (Get-FileHash $zip).Hash -ne 'FA33E25F9A46C61E4E0CD83362C51C3D2A45C6FE4091AAD7507E240E40F1A520') { throw 'Audio test driver integrity check failed' }
 $dir = Join-Path $env:RUNNER_TEMP 'test-audio'
 Expand-Archive $zip $dir
-$key = 'HKLM:\SYSTEM\CurrentControlSet\Services\Scream\Options'
-New-Item $key -Force | Out-Null
-New-ItemProperty $key -Name UnicastIPv4 -PropertyType String -Value '127.0.0.1' -Force | Out-Null
-New-ItemProperty $key -Name UnicastPort -PropertyType DWord -Value 4010 -Force | Out-Null
-& "$dir\Install\helpers\devcon-x64.exe" install "$dir\Install\driver\x64\Scream.inf" '*Scream'
+# Use the Microsoft-signed Windows 10 x64 render driver. The pinned package
+# above provides DevCon. This endpoint keeps all test audio inside the VM.
+$cable = Join-Path $env:RUNNER_TEMP 'vb-cable.zip'
+curl.exe -fLsS --retry 3 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip' -o $cable
+if ($LASTEXITCODE -ne 0 -or (Get-FileHash $cable).Hash -ne 'B950E39F01AF1D04EA623C8F6D8EB9B6EA5C477C637295FABF20631C85116BFB') { throw 'Virtual cable integrity check failed' }
+$driver = Join-Path $env:RUNNER_TEMP 'vb-cable'
+Expand-Archive $cable $driver
+$signature = Get-AuthenticodeSignature "$driver/vbaudio_cable64_win10.cat"
+if ($signature.Status -ne 'Valid') { throw "Invalid driver signature: $($signature.Status)" }
+& "$dir\Install\helpers\devcon-x64.exe" install "$driver\vbMmeCable64_win10.inf" VBAudioVACWDM
 if ($LASTEXITCODE -ne 0) { throw 'Virtual audio endpoint installation failed' }
-$ready = $false
 for ($i=0; $i -lt 30; $i++) {
-  if (Get-PnpDevice -Class AudioEndpoint -PresentOnly | Where-Object { $_.Status -eq 'OK' -and $_.FriendlyName -match 'Scream' }) { $ready=$true; break }
+  if (Get-PnpDevice -Class AudioEndpoint -PresentOnly | Where-Object { $_.Status -eq 'OK' -and $_.FriendlyName -match 'CABLE Input' }) { return }
   Start-Sleep 1
 }
-if (!$ready) { throw 'Virtual render endpoint did not become ready' }
+throw 'Virtual cable render endpoint did not become ready'
