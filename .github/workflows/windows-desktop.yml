@@ -27,6 +27,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Extraction failed" }
           Start-Service AudioEndpointBuilder
           Start-Service Audiosrv
+      - name: Provision a loopback-only Windows render endpoint
+        shell: pwsh
+        run: ./ci/windows-audio.ps1
       - name: Install test driver
         run: npm install --prefix ci --no-save --ignore-scripts playwright-core@1.56.1
       - name: Open desktop, load music and verify recorded audio
