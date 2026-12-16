@@ -1,0 +1,33 @@
+name: Windows desktop smoke test
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ci
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Download and verify Windows desktop package
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'desktop.zip'
+          $url = 'https://github.com/jportugueiz/orbital-dj/releases/download/windows-beta-2026.12.08/Orbital-DJ-Windows-x64-2026.12.08.zip'
+          curl.exe -fLsS --retry 3 $url -o $zip
+          if ($LASTEXITCODE -ne 0) { throw "Download failed" }
+          if ((Get-FileHash $zip).Hash -ne '2915ded4419590983eee6ce3a47c41b07d517ae9230a59a1af42a8a63010fd50') { throw "Unexpected desktop build" }
+          $dir = Join-Path $env:RUNNER_TEMP 'orbital-desktop'
+          7z x $zip "-o$dir" -y -bso0
+          if ($LASTEXITCODE -ne 0) { throw "Extraction failed" }
+          Start-Service AudioEndpointBuilder
+          Start-Service Audiosrv
+      - name: Install test driver
+        run: npm install --prefix ci --no-save --ignore-scripts playwright-core@1.56.1
+      - name: Open desktop, load music and verify recorded audio
+        run: node ci/desktop.cjs
