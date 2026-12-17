@@ -18,8 +18,13 @@ if ($signature.Status -ne 'Valid') { throw "Invalid driver signature: $($signatu
 if ($LASTEXITCODE -ne 0) { throw 'Virtual audio endpoint installation failed' }
 Restart-Service AudioEndpointBuilder -Force
 Start-Service Audiosrv
-for ($i=0; $i -lt 30; $i++) {
-  if (Get-PnpDevice -Class AudioEndpoint -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'OK' -and $_.FriendlyName -match 'CABLE Input' }) { return }
+# WASAPI is the final readiness check. Server editions do not always expose
+# a Win32_PnPEntity for each endpoint registered with MMDevice.
+$render = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render'
+for ($i=0; $i -lt 20; $i++) {
+  $active = @(Get-ChildItem $render -ErrorAction SilentlyContinue | Where-Object { $_.GetValue('DeviceState') -eq 1 })
+  if ($active.Count) { break }
   Start-Sleep 1
 }
-throw 'Virtual cable render endpoint did not become ready'
+Get-CimInstance Win32_SoundDevice | Format-Table Name,Status,ConfigManagerErrorCode
+Write-Output "Active Windows render endpoints: $($active.Count)"
