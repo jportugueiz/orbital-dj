@@ -16,8 +16,10 @@ $signature = Get-AuthenticodeSignature "$driver/vbaudio_cable64_win10.cat"
 if ($signature.Status -ne 'Valid') { throw "Invalid driver signature: $($signature.Status)" }
 & "$dir\Install\helpers\devcon-x64.exe" install "$driver\vbMmeCable64_win10.inf" VBAudioVACWDM
 if ($LASTEXITCODE -ne 0) { throw 'Virtual audio endpoint installation failed' }
+Restart-Service AudioEndpointBuilder -Force
+Start-Service Audiosrv
 for ($i=0; $i -lt 30; $i++) {
-  if (Get-PnpDevice -Class AudioEndpoint -PresentOnly | Where-Object { $_.Status -eq 'OK' -and $_.FriendlyName -match 'CABLE Input' }) { return }
+  if (Get-PnpDevice -Class AudioEndpoint -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'OK' -and $_.FriendlyName -match 'CABLE Input' }) { return }
   Start-Sleep 1
 }
 throw 'Virtual cable render endpoint did not become ready'
